@@ -118,6 +118,14 @@ class Navegacao:
         self.nome_ds = nome
         self.recorte = "BAIRRO"
 
+    def ir_para_distrito(self, ds: str, nome: str | None = None) -> None:
+        """Sai do bairro e abre o distrito dele: o elo do meio da trilha."""
+        self.nivel = "MUN"
+        self.bairro = self.nome_bairro = None
+        self.detalhe = False
+        self.limpar_destaque()
+        self.entrar_distrito(ds, nome)
+
     def entrar_bairro(self, bairro: str, nome: str | None = None) -> None:
         self.bairro = chave_bairro(bairro)
         self.nome_bairro = nome

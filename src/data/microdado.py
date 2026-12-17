@@ -100,6 +100,12 @@ def _sem_zero_a_esquerda(coluna: str) -> str:
     return f"CASE WHEN {limpo} = '' THEN '0' ELSE {limpo} END"
 
 
+def _data(coluna: str) -> str:
+    """Data do microdado, que é texto dd/mm/aaaa. `try_strptime` e não
+    `strptime`: há sentinela "18991230" na base, e o strict derruba a consulta."""
+    return f"try_strptime({coluna}, '%d/%m/%Y')::DATE"
+
+
 #: caso novo do Boletim: caso novo, não sabe, pós-óbito; sem mudança de diagnóstico
 CASO_NOVO = (
     "trim(TRATAMENTO) IN ('1', '4', '6') "
@@ -119,35 +125,41 @@ def _fonte() -> str:
     return (base / "**" / "*.parquet").as_posix()
 
 
-def _onde(esc: Escopo) -> tuple[str, list]:
+def _onde(esc: Escopo, clausula: str = "", params: tuple = ()) -> tuple[str, list]:
     """Filtro de ano e, quando o escopo for de bairro, de bairro.
 
     Em qualquer nível acima de BAIRRO o recorte é Recife inteiro — que é todo
     o conteúdo do dataset. Não há o que filtrar, e filtrar por município aqui
     seria filtrar por uma coluna que a conversão descartou.
+
+    ``clausula`` é o filtro da tela (`filtros.onde`) e **substitui** o recorte
+    de ano: ela já traz o ano, na data que a base escolhe. O bairro continua
+    sendo acrescentado, porque é navegação e não filtro.
     """
-    sql = "ano = ?"
-    params: list = [esc.ano]
+    if clausula:
+        sql, params = clausula, list(params)
+    else:
+        sql, params = "ano = ?", [esc.ano]
     if esc.nivel == "BAIRRO":
         sql += " AND bairro_key = ?"
         params.append(esc.bairro)
     return sql, params
 
 
-def total(esc: Escopo) -> int:
+def total(esc: Escopo, clausula: str = "", params: tuple = ()) -> int:
     """Notificações no recorte.
 
     É por aqui que se mede a diferença entre esta fonte e a agregada — ver a
     seção "A questão em aberto" na docstring do módulo.
     """
-    onde, params = _onde(esc)
+    onde, params = _onde(esc, clausula, params)
     linha = conectar().execute(
         f"SELECT count(*) FROM read_parquet('{_fonte()}') WHERE {onde}", params
     ).fetchone()
     return int(linha[0]) if linha else 0
 
 
-def composicao(esc: Escopo, variavel: str) -> pd.DataFrame:
+def composicao(esc: Escopo, variavel: str, clausula: str = "", params: tuple = ()) -> pd.DataFrame:
     """Distribuição de uma variável do SINAN, com percentual quando cabe.
 
     Devolve ``categoria``, ``n``, ``pct`` e ``total``. É a única fonte dos
@@ -164,7 +176,7 @@ def composicao(esc: Escopo, variavel: str) -> pd.DataFrame:
     if variavel.upper() not in colunas:
         return pd.DataFrame(columns=["categoria", "n", "pct", "total"])
 
-    onde, params = _onde(esc)
+    onde, params = _onde(esc, clausula, params)
     dicionario = (
         config.dashboard_dir() / "sinan_dict" / f"doenca={config.TUBERCULOSE}"
         / "*.parquet"
@@ -211,7 +223,7 @@ MESES = (
 )
 
 
-def serie_mensal(esc: Escopo) -> pd.DataFrame:
+def serie_mensal(esc: Escopo, clausula: str = "", params: tuple = ()) -> pd.DataFrame:
     """Casos novos por mês, na definição do Boletim (`CASO_NOVO`). Colunas ``mes``, ``mes_nome`` e ``casos``.
 
     ``mes_nome`` existe porque `graficos.evolucao_mensal` o consome — é o
@@ -227,7 +239,7 @@ def serie_mensal(esc: Escopo) -> pd.DataFrame:
     O mês sai de ``DT_NOTIFIC``, que aparece nas duas grafias — ISO e
     brasileira — dentro do mesmo arquivo.
     """
-    onde, params = _onde(esc)
+    onde, params = _onde(esc, clausula, params)
     sql = f"""
         WITH m AS (
             SELECT CASE
@@ -250,7 +262,7 @@ def serie_mensal(esc: Escopo) -> pd.DataFrame:
     return dados[["mes", "mes_nome", "casos"]]
 
 
-def piramide(esc: Escopo) -> pd.DataFrame:
+def piramide(esc: Escopo, clausula: str = "", params: tuple = ()) -> pd.DataFrame:
     """Casos por sexo e faixa etária. Colunas ``sexo``, ``faixa_ord``,
     ``faixa_etaria`` e ``valor``.
 
@@ -263,7 +275,7 @@ def piramide(esc: Escopo) -> pd.DataFrame:
     por bairro. Taxa por faixa etária de bairro exigiria população por bairro e
     faixa, que a origem não tem.
     """
-    onde, params = _onde(esc)
+    onde, params = _onde(esc, clausula, params)
     casos = " ".join(
         f"WHEN idade BETWEEN {ini} AND {fim} THEN {ini}" for ini, fim, _ in FAIXAS
     )

@@ -9,10 +9,7 @@
 #
 # Numa porta e subcaminho próprios:
 #     PORTA=8080 BASE_URL_PATH=cenarios/tbrecife docker compose up -d
-#     -> http://127.0.0.1:8080/cenarios/tbrecife/  (só da própria máquina)
-#
-# A porta escuta só em 127.0.0.1: o painel fica atrás de um nginx na mesma
-# máquina. Para abrir direto de outro computador, use `docker run -p` (README).
+#     -> http://host:8080/cenarios/tbrecife/
 #
 # Os dados já estão dentro da imagem. Não há volume a montar.
 services:
@@ -21,7 +18,7 @@ services:
     container_name: recifetb
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${PORTA:-8501}:8501"
+      - "${PORTA:-8501}:8501"
     environment:
       - BASE_URL_PATH=${BASE_URL_PATH:-}
     deploy:

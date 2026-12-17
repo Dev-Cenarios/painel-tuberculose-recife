@@ -123,9 +123,13 @@ NIVEIS = ("BR", "UF", "MUN", "BAIRRO")
 MUN_RECIFE = "261160"
 UF_RECIFE = "PE"
 
-#: Último ano fechado do dado de Recife. O `sinan_landing` e o microdado param
-#: em 2023; `incidence` vai até 2025, mas sem composição o ano não se sustenta.
-ANO_MAX_RECIFE = 2023
+#: Último ano do painel. O microdado vem do banco (`SINAN.tuberculose_pe`)
+#: desde dez/2026; o CSV da prefeitura parava em 2023.
+ANO_MAX_RECIFE = 2025
+
+#: Último ano com desfecho fechado: depois dele ainda há tratamento em curso,
+#: e cura, interrupção e encerramento sairiam baixos de mentira.
+ANO_MAX_DESFECHO = 2024
 
 
 # ---------------------------------------------------------------------------

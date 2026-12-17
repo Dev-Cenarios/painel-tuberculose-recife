@@ -17,7 +17,8 @@ import pytest
 from src.data import config, indicadores, microdado
 from src.data.escopo import Escopo
 
-ANO = config.ANO_MAX_RECIFE
+#: ano de referência conferido; o último muda a cada extração
+ANO = 2023
 
 
 @pytest.fixture(scope="module")
@@ -228,7 +229,8 @@ def test_microdado_e_agregado_ainda_divergem(cidade: Escopo) -> None:
     agregado = leitura.casos_novos(cidade)
     assert agregado is not None
     assert microdado.total(cidade) > agregado
-    assert microdado.total(cidade) - agregado == 262
+    # 262 com o CSV da prefeitura; 283 com o banco, que inclui quem foi notificado fora
+    assert microdado.total(cidade) - agregado == 283
 
 
 # ---------------------------------------------------------------------------

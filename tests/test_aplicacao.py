@@ -29,7 +29,9 @@ from streamlit.testing.v1 import AppTest
 
 from src.data import config
 
-ANO = config.ANO_MAX_RECIFE
+#: Ano de referência dos números conferidos contra o Boletim. Não é o último
+#: ano: esse muda a cada extração, e o teste não pode mudar junto.
+ANO = 2023
 
 #: Generoso de propósito: a primeira execução lê parquet frio e monta a
 #: geometria. Passar disso é sintoma, não lentidão de máquina.
@@ -41,9 +43,17 @@ TEMPO_LIMITE = 120
 APP = str(Path(__file__).resolve().parent.parent / "app.py")
 
 
+def _novo(ano: int | None = ANO) -> AppTest:
+    """App aberto no ano de referência, pelo link."""
+    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE)
+    if ano is not None:
+        at.query_params["ano"] = str(ano)
+    return at
+
+
 @pytest.fixture(scope="module")
 def app() -> AppTest:
-    return AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    return _novo().run()
 
 
 # ---------------------------------------------------------------------------
@@ -54,6 +64,20 @@ def app() -> AppTest:
 def _mapas(at):
     """Só o componente do mapa: o spec do pydeck vai no argumento `spec`."""
     return [c for c in at.get("component_instance") if '"spec"' in c.proto.json_args]
+
+
+def _feicoes_pintadas(spec: dict) -> list[dict]:
+    """As feições da camada coroplética.
+
+    Pelo conteúdo e não por `layers[0]`: desde dez/2026 o mapa desenha a
+    região metropolitana por baixo, em cinza, e ela é a primeira camada.
+    """
+    for camada in spec["layers"]:
+        dado = camada.get("data")
+        feicoes = dado.get("features") if isinstance(dado, dict) else None
+        if feicoes and "classe" in feicoes[0].get("properties", {}):
+            return feicoes
+    raise AssertionError("nenhuma camada com `classe` nas propriedades")
 
 
 def test_sobe_sem_excecao(app: AppTest) -> None:
@@ -71,15 +95,15 @@ def test_nenhum_painel_caiu(app: AppTest) -> None:
 
 
 def test_desenha_o_mapa_e_todos_os_graficos(app: AppTest) -> None:
-    """Mapa, mais os seis fixos de Recife, mais os tópicos.
+    """Mapa, os dois da aba aberta, mais os tópicos.
 
-    Os seis: canal endêmico e mapa de calor (Evolução), Sankey e cura por ano
-    (Desfechos), ranking e pirâmide. Nos tópicos as sim/não dividem um
-    pirulito só; as outras têm um gráfico cada.
+    Só a aba aberta roda (dez/2026): a Evolução abre com canal e mapa de
+    calor; as outras abas desenham quando abertas. Nos tópicos as sim/não
+    dividem um pirulito só; as outras têm um gráfico cada.
     """
     from src.doencas import tuberculose as pack
 
-    fixos = 6
+    fixos = 2
     assert len(_mapas(app)) == 1
     sim_nao = {"AGRAVALCOO", "AGRAVDROGA", "AGRAVTABAC", "AGRAVDIABE", "AGRAVDOENC",
                "POP_RUA", "POP_LIBER", "POP_SAUDE", "BENEF_GOV"}
@@ -95,7 +119,7 @@ def test_abas_de_recife(app: AppTest) -> None:
 
 def test_bairro_abre_no_retrato() -> None:
     """Clicar num bairro traz a aba Bairro na frente, com a frase e o 10º de 94."""
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.entrar_bairro("Guabiraba", nome="Guabiraba")
     at.run()
     assert not at.exception, [e.value for e in at.exception]
@@ -119,10 +143,10 @@ def test_bairro_abre_no_retrato() -> None:
         ("Incidência", "105,82"),
         ("Incidência", "1.685 casos"),
         ("Proporção de cura", "999 de 1.668"),
-        ("Coinfecção TB-HIV", "202 de 1.685"),
-        ("TRM-TB", "600 de 1.467"),
-        # SIM: 141 óbitos
-        ("Taxa de mortalidade", "8,85"),
+        # os três que a área técnica de Recife pediu em nov/2026
+        ("HIV em TARV", "60 de 202"),
+        ("Contatos examinados", "3.172 de 4.667"),
+        ("Encerrados no prazo", "2.059 de 2.310"),
     ],
 )
 def test_kpi_aparece_com_o_valor(app: AppTest, rotulo: str, valor: str) -> None:
@@ -144,16 +168,15 @@ def test_trilha_comeca_em_recife(app: AppTest) -> None:
 
 
 def test_seletor_de_ano_nao_oferece_ano_sem_composicao(app: AppTest) -> None:
-    """`incidence` vai até 2025, mas `sinan_landing` e o microdado param em
-    2023. Oferecer 2024 entregaria mapa cheio com composição vazia."""
+    """O banco já traz o ano corrente, incompleto: o seletor para no último ano do painel."""
     # O `AppTest` devolve as opções já formatadas para a tela, como texto.
     anos = [int(a) for a in app.selectbox[0].options]
-    assert max(anos) == ANO
-    assert 2024 not in anos
+    assert max(anos) == config.ANO_MAX_RECIFE
+    assert config.ANO_MAX_RECIFE + 1 not in anos
 
 
 def test_trocar_o_ano_muda_os_numeros() -> None:
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     antes = " ".join(m.value for m in at.markdown)
 
     at.selectbox[0].select(ANO - 1).run()
@@ -163,7 +186,7 @@ def test_trocar_o_ano_muda_os_numeros() -> None:
 
 
 def test_trocar_o_recorte_para_distrito_nao_derruba_nada() -> None:
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.definir_recorte("DISTRITO")
     at.run()
     assert not at.exception, [e.value for e in at.exception]
@@ -194,7 +217,7 @@ def test_entrar_num_bairro_mantem_a_aplicacao_de_pe() -> None:
     """O clique no mapa não é simulável — deck.gl faz *picking* por GPU. O que
     dá para exercitar é o **efeito** dele: o estado muda e a página reexecuta.
     """
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.entrar_bairro("Boa Viagem", nome="Boa Viagem")
     at.run()
 
@@ -206,7 +229,7 @@ def test_entrar_num_bairro_mantem_a_aplicacao_de_pe() -> None:
 
 def test_dentro_de_um_bairro_o_mapa_continua_mostrando_a_cidade() -> None:
     """O mapa lista sempre os 94 bairros, para o usuário ver onde ele está."""
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.entrar_bairro("Ibura")
     at.run()
     assert len(_mapas(at)) == 1
@@ -216,7 +239,7 @@ def test_dentro_de_um_bairro_o_mapa_continua_mostrando_a_cidade() -> None:
 def test_bairro_pequeno_nao_derruba_a_composicao() -> None:
     """Bairro com poucos casos leva a proporção abaixo do mínimo publicável.
     O painel tem de mostrar a contagem, não cair."""
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.entrar_bairro("Soledade")
     at.run()
     assert not at.exception, [e.value for e in at.exception]
@@ -225,7 +248,7 @@ def test_bairro_pequeno_nao_derruba_a_composicao() -> None:
 
 def test_ver_recife_inteiro_volta_ao_topo() -> None:
     """É o botão que o painel de origem chama de "Ver Recife inteiro"."""
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.entrar_bairro("Curado")
     at.run()
 
@@ -250,7 +273,7 @@ def test_kpi_de_bairro_e_do_bairro_e_nao_da_cidade() -> None:
     subtítulo do card exibia o nome do bairro aberto. A tela mostrava
     "GUABIRABA • 2023" ao lado de 2.485 casos, que são de Recife inteiro.
     """
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     cidade = " ".join(m.value for m in at.markdown)
     assert "1.685 casos" in cidade
 
@@ -268,7 +291,7 @@ def test_clique_repetido_no_mesmo_bairro_nao_reexecuta_sem_fim() -> None:
     """A seleção do deck persiste entre execuções: ela não chega como evento,
     e sim como estado. Sem o guarda, reagir a ela dispara `st.rerun()` a cada
     passada — o laço infinito que já aconteceu no painel nacional."""
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.entrar_bairro("Ibura", nome="Ibura")
     at.run()
     at.run()  # segunda passada com o mesmo estado
@@ -288,7 +311,7 @@ def test_ranking_muda_de_nome_com_o_recorte() -> None:
     O ranking já seguia o recorte desde que `valores.ranking` passou a receber
     o método; o que não seguia era o **rótulo da aba**.
     """
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     assert any("bairros" in aba.label for aba in at.tabs), [a.label for a in at.tabs]
 
     at.session_state.nav.definir_recorte("DISTRITO")
@@ -306,7 +329,7 @@ def test_mapa_de_distritos_pinta_todos_os_oito() -> None:
     sem cor por um corte arredondado acima do próprio valor."""
     import json
 
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.definir_recorte("DISTRITO")
     at.session_state.nav.definir_classificacao("QUARTIL")
     at.run()
@@ -318,7 +341,7 @@ def test_mapa_de_distritos_pinta_todos_os_oito() -> None:
     # pydeck vai como argumento `spec`, texto JSON dentro dos `json_args`.
     args = json.loads(_mapas(at)[0].proto.json_args)
     spec = json.loads(args["spec"])
-    feicoes = spec["layers"][0]["data"]["features"]
+    feicoes = _feicoes_pintadas(spec)
     assert len(feicoes) == 8
     sem_cor = [
         f["properties"]["ds"]
@@ -333,7 +356,7 @@ def test_topicos_abrem_com_o_conjunto_do_painel_de_origem(app: AppTest) -> None:
     do painel deles. As outras dezesseis ficam no seletor."""
     from src.doencas import tuberculose as pack
 
-    escolhidas = app.multiselect[0].value
+    escolhidas = app.multiselect(key="topicos_sel").value
     assert list(escolhidas) == list(pack.VARIAVEIS_DESTAQUE)
     assert len(pack.variaveis_planas()) > len(pack.VARIAVEIS_DESTAQUE)
 
@@ -341,8 +364,8 @@ def test_topicos_abrem_com_o_conjunto_do_painel_de_origem(app: AppTest) -> None:
 def test_sem_topico_escolhido_a_pagina_continua_de_pe() -> None:
     """Esvaziar o seletor é uma ação legítima, e não pode derrubar o painel
     nem deixar um vão mudo no fim da página."""
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
-    at.multiselect[0].set_value([]).run()
+    at = _novo().run()
+    at.multiselect(key="topicos_sel").set_value([]).run()
     assert not at.exception, [e.value for e in at.exception]
     assert not at.warning, [w.value for w in at.warning]
     texto = " ".join(c.value for c in at.caption)
@@ -357,7 +380,7 @@ def test_um_clique_na_metrica_realca_o_card_na_mesma_passada() -> None:
     primeiro clique."""
     import re
 
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     from src import doencas
 
     pack = doencas.carregar()
@@ -379,7 +402,7 @@ def test_quartis_no_mapa_sao_quatro() -> None:
     (`QUANTIS`). Sem ele, migrar para o cenarios-core trocava a régua."""
     import json
 
-    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE).run()
+    at = _novo().run()
     at.session_state.nav.definir_classificacao("QUARTIL")
     at.run()
 
@@ -387,7 +410,7 @@ def test_quartis_no_mapa_sao_quatro() -> None:
     from cenarios_core import mapa
 
     spec = json.loads(json.loads(_mapas(at)[0].proto.json_args)["spec"])
-    classes = {f["properties"]["classe"] for f in spec["layers"][0]["data"]["features"]}
+    classes = {f["properties"]["classe"] for f in _feicoes_pintadas(spec)}
     assert len(classes - {mapa.ROTULO_SEM_DADO}) == 4, sorted(classes)
 
 
@@ -401,3 +424,128 @@ def test_o_quadro_do_mapa_tem_nome_para_leitor_de_tela(app: AppTest) -> None:
     # Sem teto de altura: o padrão do core (1,15 × largura) cortava a caixa
     # de 720 para 642, e o teste da legenda mede contra os 720.
     assert args["proporcao_maxima"] is None
+
+
+# ---------------------------------------------------------------------------
+# Trilha, manchete e link
+# ---------------------------------------------------------------------------
+
+
+def test_link_abre_o_bairro_e_o_ano() -> None:
+    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE)
+    at.query_params["ano"] = "2022"
+    at.query_params["bairro"] = "CURADO"
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state.nav.ano == 2022
+    assert at.session_state.nav.bairro == "CURADO"
+    assert "Curado, 2022." in " ".join(m.value for m in at.markdown)
+
+
+def test_link_com_lixo_cai_no_padrao() -> None:
+    at = AppTest.from_file(APP, default_timeout=TEMPO_LIMITE)
+    at.query_params["ano"] = "1900"
+    at.query_params["bairro"] = "NAO EXISTE"
+    at.query_params["metrica"] = "inventada"
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.session_state.nav.ano == config.ANO_MAX_RECIFE
+    assert at.session_state.nav.nivel == "MUN"
+    assert at.session_state.nav.metrica == "incid"
+
+
+def test_endereco_segue_a_tela() -> None:
+    at = _novo().run()
+    at.session_state.nav.entrar_bairro("Curado", nome="Curado")
+    at.run()
+    assert at.query_params["bairro"] == ["CURADO"] or at.query_params["bairro"] == "CURADO"
+
+
+def test_trilha_volta_pelo_distrito_do_bairro() -> None:
+    at = _novo().run()
+    at.session_state.nav.entrar_bairro("Curado", nome="Curado")
+    at.run()
+    ds = [b for b in at.button if b.key == "trilha-1"]
+    assert ds, "a trilha não mostrou o distrito do bairro"
+    ds[0].click().run()
+    assert at.session_state.nav.nivel == "MUN"
+    assert at.session_state.nav.ds is not None
+
+
+def test_manchete_de_recife_traz_casos_e_cura(app: AppTest) -> None:
+    texto = " ".join(m.value for m in app.markdown)
+    assert f"Recife, {ANO}." in texto
+    assert "meta de 85%" in texto
+
+
+# ---------------------------------------------------------------------------
+# Último ano: casos até o ano corrente, desfecho só até o último fechado
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def ultimo() -> AppTest:
+    return _novo(None).run()
+
+
+def test_ultimo_ano_sobe_inteiro(ultimo: AppTest) -> None:
+    assert not ultimo.exception, [e.value for e in ultimo.exception]
+    assert not ultimo.warning, [w.value for w in ultimo.warning]
+    assert ultimo.session_state.nav.ano == config.ANO_MAX_RECIFE
+
+
+def test_desfecho_em_aberto_nao_mostra_numero(ultimo: AppTest) -> None:
+    texto = " ".join(m.value for m in ultimo.markdown)
+    assert f"Tratamentos de {config.ANO_MAX_RECIFE} ainda em curso" in texto
+    manchete = [m.value for m in ultimo.markdown if 'class="manchete"' in m.value]
+    assert manchete and "Cura de" not in manchete[0]
+
+
+def test_desfecho_em_aberto_tira_cura_do_mapa(ultimo: AppTest) -> None:
+    metricas = [c for c in ultimo.get("button_group") if "Incidência" in str(c.proto)]
+    assert metricas and "Cura" not in str(metricas[0].proto)
+
+
+def test_sankey_usa_o_ultimo_ano_fechado(ultimo: AppTest) -> None:
+    ultimo.session_state["abas_graficos"] = "Desfechos"
+    ultimo.run()
+    texto = " ".join(m.value for m in ultimo.markdown)
+    assert f"Caminho dos casos novos de {config.ANO_MAX_DESFECHO}" in texto
+
+
+def test_dica_do_mapa_traz_a_minisserie(app: AppTest) -> None:
+    args = _mapas(app)[0].proto.json_args
+    assert "{serie}" in args
+    assert args.count("<svg") == 94
+
+
+def test_card_traz_a_linhazinha(app: AppTest) -> None:
+    assert any("kpi-spark" in m.value for m in app.markdown)
+
+
+@pytest.mark.parametrize("aba, graficos", [
+    ("Evolução temporal", 2), ("Desfechos", 2), ("Ranking de bairros", 1), ("Pirâmide etária", 1),
+])
+def test_so_a_aba_aberta_desenha(aba: str, graficos: int) -> None:
+    """Aba fechada não desenha: o gráfico nasce visível e anima a entrada, e
+    a página não carrega doze iframes de uma vez."""
+    at = _novo()
+    at.session_state["abas_graficos"] = aba
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    from src.doencas import tuberculose as pack
+
+    sim_nao = {"AGRAVALCOO", "AGRAVDROGA", "AGRAVTABAC", "AGRAVDIABE", "AGRAVDOENC",
+               "POP_RUA", "POP_LIBER", "POP_SAUDE", "BENEF_GOV"}
+    topicos = 1 + len([v for v in pack.VARIAVEIS_DESTAQUE if v not in sim_nao])
+    assert len(at.get("component_instance")) == 1 + graficos + topicos
+
+
+def test_botao_de_tema_vai_na_pagina(app: AppTest) -> None:
+    html = [h for h in app.get("html") if "tema-alternar" in h.proto.body]
+    assert len(html) == 1 and html[0].proto.unsafe_allow_javascript
+
+
+def test_mapa_de_bairros_leva_a_receita_do_voo_no_clique(app: AppTest) -> None:
+    # sem ela a câmera esperava o rerun (~1 s) pra voar
+    assert '\\"clique\\":{' in _mapas(app)[0].proto.json_args

@@ -17,7 +17,8 @@ from src.data import config, geo, valores
 from src.data.escopo import Escopo
 from src.doencas import tuberculose as pack
 
-ANO = config.ANO_MAX_RECIFE
+#: ano de referência conferido; o último muda a cada extração
+ANO = 2023
 
 
 @pytest.fixture(scope="module")
@@ -31,13 +32,13 @@ def esc() -> Escopo:
 
 
 def test_casos_do_mapa_sao_os_casos_novos_do_microdado(esc: Escopo) -> None:
-    """O mapa conta casos novos (Boletim), não notificações: 1.864 nos 94 bairros em 2023."""
+    """O mapa conta casos novos (Boletim), não notificações: 1.874 nos 94 bairros em 2023 (banco, dez/2026)."""
     from src.data import indicadores
 
     casos = valores.por_bairro(esc, "casos")
     contagem = indicadores.contagens_por_bairro(esc.ano).set_index("bairro_key")["casos"]
     assert len(casos) == 94
-    assert casos.sum() == contagem.reindex(casos.index).fillna(0).sum() == 1864
+    assert casos.sum() == contagem.reindex(casos.index).fillna(0).sum() == 1874
 
 
 def test_mortalidade_fora_do_mapa() -> None:

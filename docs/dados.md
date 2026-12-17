@@ -1,175 +1,191 @@
-# Dados — de onde vêm, como são preparados e as armadilhas
+<p align="center">
+  <a href="../README.md"><img src="../assets/cenarios_logo.webp" alt="Cenários+" height="44"></a>
+</p>
 
-Este é o "contrato de dados" do painel. Ele explica:
+<h1 align="center">Dados</h1>
 
-- **o que chega** da equipe parceira;
-- **o que o painel lê**;
-- **como o dado com nome de paciente vira dado sem identificação**;
-- **as armadilhas** que já fizeram a gente perder tempo investigando.
-
-**Sobre a numeração das armadilhas:** ela segue a do painel nacional (`../sinan/docs/contrato-dados.md`), de onde o código herdou as referências. Por isso os números pulam: as que não valem para Recife não aparecem aqui, e as novas continuam a contagem de lá.
-
-**Números conferidos em out/2026**, direto nos arquivos de dados que estão no servidor.
-
-> **Desde 23/out/2026 a régua é o Boletim Epidemiológico.** Os números de Recife inteiro (cards, canal endêmico, série anual e epicurva) vêm do `indicadores_sinan`, extraído do SINAN nacional por `scripts/extrair_indicadores_sinan.py`. Bairro, mapa e ranking contam os casos novos do dado caso a caso (`sinan_recife`), pelas mesmas regras. As definições e os números em vigor estão em [`metodologia.md`](metodologia.md); a história da mudança, no §9 da [paridade](paridade-com-o-painel-r.md).
+<p align="center">
+  Origem, pipeline e armadilhas<br>
+  <sub><a href="../README.md">Painel de Monitoramento da Tuberculose · Recife</a></sub>
+</p>
 
 ---
 
-## O que chega
+## Sumário
 
-São duas entregas da equipe parceira, as duas guardadas em `data/`, que **não vai para o git**:
+1. [Origem](#1-origem)
+2. [O que a aplicação lê](#2-o-que-a-aplicação-lê)
+3. [Pipeline](#3-pipeline)
+4. [Privacidade](#4-privacidade)
+5. [Armadilhas](#5-armadilhas)
 
-| Pasta | O que tem | Vai para a imagem Docker? |
+---
+
+O contrato de dados deste painel. O que entra, o que a aplicação lê, como o
+nominal vira agregado, e as armadilhas que já custaram uma investigação. A
+numeração das armadilhas segue a do painel nacional
+(o contrato de dados do painel SINAN), de onde o código herdou as referências;
+as que não se aplicam a Recife não aparecem, e as novas continuam a contagem.
+
+## 1. Origem
+
+Duas entregas da equipe parceira, ambas em `data/` (fora do git):
+
+| Pasta | Conteúdo | Vai para a imagem? |
 |---|---|---|
-| `data/origem/` | O CSV **com nome de paciente** do SINAN (`SINAN_RECIFE_TB.csv`, ~30 mil registros) e do SIM, e os contornos dos bairros e distritos em `malha/` | **Nunca** |
-| `data/parquet/dashboard/` | Números já agregados pela equipe parceira, no mesmo formato do painel nacional, em pastas por partição (`doenca=…/nivel=…/ano=…`) | Só os conjuntos da tabela abaixo |
-| `data/support/` | População por bairro (`pop_bairro_rc.csv`, `pop_bairro_estimado.csv`) | Não. Serve só para preparar os dados |
-| `data/geo/` | Contornos para o mapa, gerados por nós | Sim |
+| `data/origem/` | CSV **nominal** do SINAN (`SINAN_RECIFE_TB.csv`, ~30 mil registros) e do SIM; shapefiles dos bairros e dos DS em `malha/` | **Nunca** |
+| `data/parquet/dashboard/` | Agregados já calculados pela equipe parceira (mesmo formato do painel nacional), particionamento Hive | Só os datasets abaixo |
+| `data/support/` | População por bairro (`pop_bairro_rc.csv`, `pop_bairro_estimado.csv`) | Não, insumo do pipeline |
+| `data/geo/` | Geometria em GeoParquet, gerada por nós | Sim |
 
-## O que o painel lê
+## 2. O que a aplicação lê
 
-| Conjunto de dados | Pastas (partições) | Para que serve | Menor nível |
+| Dataset | Partições | Serve | Nível mais fino |
 |---|---|---|---|
-| `incidence` | `doenca/nivel/ano` | Números de destaque da cidade, mapa, ranking e números de destaque do bairro (`casos_total`, `casos_obitos`, `casos_cura`, `pop_total`, `encerramento_total`, `abandono`, `hiv_pos`, `hiv_tested`) | **Bairro** (94) |
-| `sinan_landing` | `doenca/nivel/ano` | As variáveis do SINAN, uma linha por código (`variavel`, `valor`, `valor_lbl`, `sexo`, `n`). Usado para HIV e encerramento (`SITUA_ENCE`) da cidade | Município |
-| `_cache_ts` | `nivel/doenca/ano` | Casos por mês: canal endêmico e curva epidêmica de Recife | Município |
-| `cache_ts_sim_obitos` | `nivel/doenca/ano` | Óbitos do SIM, para a mortalidade | Município |
-| `sinan_recife` | `ano` | **Os casos um a um, sem identificação**: as 37 colunas permitidas + `bairro_key` (o nome do bairro padronizado). Usado nos tópicos, na pirâmide, na curva epidêmica e no ranking por bairro | Bairro |
-| `indicadores_sinan` | — | Indicadores e séries mensais de Recife inteiro, extraídos do SINAN nacional (`recife.parquet` e `recife_mensal.parquet`). É a base do Boletim | Município |
-| `sinan_dict` | `doenca` | O "dicionário": de código para nome (ex.: `1` → "Cura") | — |
-| `meta` | `doenca` | Até quando vai o dado (`dados_ate`) e quando foi processado (`processado_em`). É o que aparece na linha de "fonte" da tela | — |
-| `geo/bairros.parquet` | — | Os 94 bairros, com `bairro_key`, o distrito (`ds`) e o nome do distrito (`ds_nome`) | — |
-| `geo/distritos.parquet` | — | Os 8 distritos sanitários, montados juntando os bairros | — |
-| `geo/recife.parquet` | — | O contorno da cidade | — |
+| `incidence` | `doenca/nivel/ano` | KPIs de cidade, mapa, ranking e KPIs de bairro (`casos_total`, `casos_obitos`, `casos_cura`, `pop_total`, `encerramento_total`, `abandono`, `hiv_pos`, `hiv_tested`) | **BAIRRO** (94) |
+| `sinan_landing` | `doenca/nivel/ano` | Variáveis SINAN em formato longo (`variavel`, `valor`, `valor_lbl`, `sexo`, `n`), HIV e `SITUA_ENCE` dos KPIs de cidade | MUN |
+| `_cache_ts` | `nivel/doenca/ano` | Série mensal: canal endêmico e epicurva de Recife | MUN |
+| `cache_ts_sim_obitos` | `nivel/doenca/ano` | Óbitos do SIM, para mortalidade | MUN |
+| `sinan_recife` | - | **Microdado sem identificador**, 37 colunas: tópicos de interesse, pirâmide, epicurva e ranking por bairro | BAIRRO |
+| `sinan_dict` | `doenca` | Código → rótulo das variáveis | - |
+| `meta` | `doenca` | `dados_ate`, `processado_em`, a linha de procedência | - |
+| `geo/bairros.parquet` | - | 94 polígonos com `bairro_key`, `ds`, `ds_nome` | - |
+| `geo/distritos.parquet` | - | 8 DS dissolvidos a partir dos bairros | - |
+| `geo/recife.parquet` | - | contorno da cidade | - |
 
-**Lidos em papel menor:**
-- `piramides` e `obitos_sim_faixa`: a pirâmide de Recife inteira (a de bairro sai do `sinan_recife`);
-- `incidence_0_14`: calculado em `kpis.calcular`, mas sem cartão na tela;
-- `cases_new`: só nos testes de paridade.
+Também lidos, em papel menor: `piramides` e `obitos_sim_faixa` (pirâmide de
+Recife inteiro (a de bairro sai do microdado), `incidence_0_14` (calculado
+em `kpis.calcular`, sem card na tela) e `cases_new` (só nos testes de
+paridade). Ficam **fora da imagem**, embora venham na extração: `popsvs/`
+(54 MB de zips do IBGE) e `dim_geo/`) nada os lê; `tests/test_imagem.py`
+confere.
 
-**Vêm na extração, mas ficam fora da imagem**, porque nada lê: `popsvs/` (54 MB de arquivos do IBGE) e `dim_geo/`. O `tests/test_imagem.py` confere isso.
+A ordem das partições **difere entre datasets** (`incidence` é
+`doenca/nivel/ano`; `_cache_ts` é `nivel/doenca/ano`) e está declarada em
+`src/data/conexao.py::PARTICOES`. A poda é feita pelo **caminho**, não no
+`WHERE`: globar a raiz une arquivos de esquemas diferentes e o DuckDB resolve
+pelo primeiro, fazendo colunas sumirem sem erro.
 
-### Cuidado com a ordem das pastas
+## 3. Pipeline
 
-**Cada conjunto organiza as pastas numa ordem diferente.** Por exemplo, o `incidence` é `doenca/nivel/ano`, e o `_cache_ts` é `nivel/doenca/ano`. A ordem de cada um está escrita em `src/data/conexao.py` → `PARTICOES`.
-
-**O painel escolhe os arquivos pelo caminho da pasta, não pelo filtro da consulta (`WHERE`).** O motivo: se a consulta pegar a pasta inteira de uma vez, ela junta arquivos com colunas diferentes. O DuckDB usa as colunas do primeiro arquivo e **as outras colunas somem, sem nenhuma mensagem de erro**.
-
----
-
-## Como os dados são preparados
-
-São dois scripts. A gente roda os dois a cada extração nova. Eles podem ser rodados quantas vezes quiser, e o resultado é sempre o mesmo:
+Dois scripts, os dois idempotentes, rodados por nós a cada extração nova:
 
 ```bash
-python -m scripts.preparar_microdado    # data/origem/SINAN_RECIFE_TB.csv → sinan_recife/
-python -m scripts.preparar_geometria    # data/origem/malha/*.shp → data/geo/*.parquet
+python -m scripts.extrair_microdado_banco      # base do SINAN de PE → sinan_recife/ (exige acesso ao banco do projeto)
+python -m scripts.extrair_indicadores_sinan    # SINAN nacional → indicadores_sinan/
+python -m scripts.projetar_populacao_bairros   # população dos bairros nos anos sem estimativa
+python -m scripts.preparar_geometria           # data/origem/malha/*.shp → data/geo/*.parquet
 ```
 
-### `preparar_microdado`: tira a identificação
+**Desde dez/2026 o microdado vem do banco** (`extrair_microdado_banco`): só
+as colunas de `preparar_microdado.COLUNAS`, residência em Recife
+(`ID_MN_RESI` 261160), sem dedup a mais que (`ID_MUNICIP`, `NU_NOTIFIC`). O
+script do banco precisa de `psycopg2`, que não está no lock do painel.
+`preparar_microdado` (o CSV da Secretaria) fica para quem receber o CSV de
+novo; o CSV parava em 2023 e só tinha quem foi notificado em Recife.
 
-- Funciona com uma **lista de colunas permitidas** (`COLUNAS`, 37 colunas). **O que não está na lista não passa**, mesmo que exista no CSV.
-- Guarda à parte a lista dos **27 identificadores jogados fora** (`IDENTIFICADORES_DESCARTADOS`): nome, nome da mãe, nascimento, cartão do SUS, prontuário, CEP, telefone, rua, número, complemento, ponto de referência, latitude, longitude, número da notificação, entre outros. Essa lista existe para ninguém colocar um deles de volta achando que foi esquecimento.
-- **Tira notificações repetidas** usando o número da notificação, mas sem gravar esse número.
-- **Padroniza o nome do bairro** com `chave_bairro()` (ex.: "BAIRRO DO RECIFE" → "RECIFE"), para casar com o mapa.
-- **Dois testes vigiam:** o `tests/test_microdado.py` confere que nenhuma coluna proibida existe no arquivo gerado, e o `tests/test_imagem.py` confere o mesmo no arquivo **que está dentro da imagem Docker**.
+**`preparar_microdado`** aplica uma **lista de permissão** de 37 colunas
+(`COLUNAS`) (o que não está nela não passa, mesmo que exista na origem) e
+registra à parte os 27 identificadores descartados
+(`IDENTIFICADORES_DESCARTADOS`: nome, nome da mãe, nascimento, CNS,
+prontuário, CEP, telefone, logradouro, número, complemento, referência,
+latitude, longitude, número da notificação…). Normaliza o nome do bairro com
+`chave_bairro()` ("BAIRRO DO RECIFE" → "RECIFE") para casar com a malha.
+`tests/test_microdado.py` confere que nenhuma coluna proibida existe no
+parquet; `tests/test_imagem.py` confere o mesmo no parquet **de dentro da
+imagem**.
 
-### `preparar_geometria`: prepara o mapa
+**`preparar_geometria`** lê os bairros e o `Distrito_per.shp`, grava
+`bairros.parquet` com o DS de cada bairro ("DS - I" a "DS - VIII"), dissolve
+os DS em `distritos.parquet` e o contorno em `recife.parquet`.
 
-Lê os contornos dos bairros e o `Distrito_per.shp` e grava três arquivos:
-- `bairros.parquet`: cada bairro com o seu distrito ("DS - I" a "DS - VIII");
-- `distritos.parquet`: os distritos, juntando os bairros de cada um;
-- `recife.parquet`: o contorno da cidade.
+## 4. Privacidade
 
----
+- `.gitignore`: `/data/` e `*.csv`: nada de `data/` é versionado.
+- `.dockerignore`: `data/origem/`, `**/*.csv`: o nominal não entra no
+  contexto de build.
+- O único microdado que viaja é `sinan_recife`, já sem identificador.
+- `.env.exemplo` não tem credencial; `tests/test_segredos.py` falha se
+  alguém preencher uma.
 
-## Privacidade
+## 5. Armadilhas
 
-- **Git:** o `.gitignore` barra `/data/` e `*.csv`. Nada de `data/` vai para o GitHub.
-- **Docker:** o `.dockerignore` barra `data/origem/` e `**/*.csv`. O arquivo com nome de paciente nem chega perto da imagem.
-- **O único dado caso a caso que vai para a imagem é o `sinan_recife`**, já sem identificação.
-- **Senhas:** o `.env.exemplo` não tem senha nenhuma, e o `tests/test_segredos.py` falha se alguém preencher uma.
+### 1. `casos_obitos` é zero no SINAN
 
----
+Em `incidence`, `casos_obitos` é zero em todos os anos para tuberculose: o
+campo de óbito do SINAN não é preenchido. Mortalidade e letalidade saem de
+`cache_ts_sim_obitos` (SIM). São fontes distintas e o merge é da aplicação
+(`leitura.obitos_sim`). **No nível de bairro** não há SIM: a mortalidade do
+mapa e do card de bairro usa o `casos_obitos` do `incidence` em `nivel=BAIRRO`,
+que ali vem preenchido, mas **não fecha com a cidade**: a soma dos 94
+bairros dá 377 óbitos em 2023, contra 141 no nível de município (que bate com
+o SIM e com `SITUA_ENCE = 3` no microdado). Não é 3 + 4 (233) nem outra
+combinação óbvia. Enquanto a equipe parceira não explicar o que a coluna
+conta no nível de bairro, a mortalidade **por bairro** deve ser lida como
+ordenação relativa, não como taxa comparável à da cidade. Registrado como
+§7 da paridade.
 
-## Armadilhas
+### 2. O código da doença muda entre datasets
 
-### 1. O SINAN não traz óbito; o óbito vem do SIM
+`TUBERCULOSE` nos agregados, `TUBERCULOSE` também no `sinan_landing` de Recife,
+mas o painel nacional tem casos (`HANS`/`HANSENIASE`) em que difere. Todo join
+passa por `config.cod_agregado/cod_landing/cod_sim`.
 
-**Na cidade:** no `incidence`, o campo `casos_obitos` da tuberculose é **zero em todos os anos**, porque o SINAN não preenche esse campo. Por isso, mortalidade e letalidade da cidade saem do **SIM** (`cache_ts_sim_obitos`). São duas fontes diferentes, e quem junta as duas é o painel (`leitura.obitos_sim`).
+### 3. `valor` vem com espaço à esquerda
 
-**No bairro:** não tem SIM por bairro. Então o mapa e o cartão do bairro usam o `casos_obitos` do `incidence` no nível de bairro, que ali **vem preenchido**. Só que esse número **não fecha com o da cidade**:
+Em `sinan_landing` os códigos têm comprimento 2 com espaço à esquerda (`" 1"`,
+`" 2"`), exceto `"10"`. Sem `trim()` todo filtro por código devolve zero em
+silêncio. `sinan_dict` registra `" 3"` e `"03"` como entradas distintas; o
+microdado tem o zero à esquerda em alguns anos, `microdado.composicao` faz
+`ltrim(valor, '0 ')` antes do join.
 
-| | Óbitos em 2023 |
-|---|---:|
-| Soma dos 94 bairros | **377** |
-| Recife, nível de município (bate com o SIM e com `SITUA_ENCE = 3` no dado caso a caso) | **141** |
-| Óbito por TB + óbito por outra causa (`SITUA_ENCE` 3 + 4) | 233 |
+### 4. Três regras para interrupção de tratamento
 
-Nenhuma conta óbvia chega no 377. **Enquanto a equipe parceira não explicar o que essa coluna conta no bairro, a mortalidade por bairro serve para comparar bairros entre si**, não para comparar com a taxa da cidade. Está registrado no §7 da paridade.
-
-### 2. O código da doença muda de um conjunto para outro
-
-Em Recife, é `TUBERCULOSE` tanto nos agregados quanto no `sinan_landing`. Mas no painel nacional tem casos em que muda (`HANS` × `HANSENIASE`). Por isso, **toda junção passa por `config.cod_agregado`, `cod_landing` ou `cod_sim`**, e nunca pelo texto direto.
-
-### 3. Códigos podem vir "sujos" (espaço ou zero à esquerda)
-
-No painel nacional, os códigos do `sinan_landing` vinham com espaço na frente (`" 1"`, `" 2"`). Sem limpar, **todo filtro por código devolve zero, sem dar erro**.
-
-**Na extração atual de Recife** (conferida em out/2026):
-- **nenhum código vem com espaço**;
-- **zero à esquerda aparece** em algumas variáveis, como escolaridade (`CS_ESCOL_N`), transferência (`TRANSF`) e tratamento supervisionado (`TRATSUP_AT`). Não aparece em `SITUA_ENCE`.
-
-O painel **limpa os dois casos antes de comparar**: o `microdado.composicao` faz `ltrim(valor, '0 ')`, que tira zeros e espaços do começo, antes de juntar com o dicionário. **Não tire essa limpeza** só porque a extração de hoje veio limpa: a próxima pode vir suja.
-
-### 4. Três jeitos de calcular a interrupção do tratamento
-
-| Regra | Conta como interrupção (`SITUA_ENCE`) | Divide por | Recife 2023 |
+| Regra | Numerador (`SITUA_ENCE`) | Denominador | Recife 2023 |
 |---|---|---|---:|
-| `paridade` (igual ao painel em R) | `2` (abandono) | todos os encerramentos | 22,5% |
-| `ms` (indicador de monitoramento do MS) | `2` e `10` (abandono e abandono primário) | só os avaliados (tira `5`, `7` e `8`) | 28,1% |
-| **`boletim`** (Tabela 9 do Boletim) | `2` e `10` | todos os encerramentos | **23,5%** |
+| `paridade` (painel em R) | `{2}` | todos os encerramentos | 22,5% |
+| `ms` (indicador de monitoramento) | `{2, 10}` | só os avaliados | 28,1% |
+| **`boletim`** (Tabela 9 do Boletim) | `{2, 10}` | todos os encerramentos | **23,5%** |
 
-**O painel usa a regra `boletim`** (`kpis.REGRA_INTERRUPCAO`). A cura usa o mesmo denominador, para as duas taxas poderem ser lidas lado a lado. Detalhes e medições em `paridade-com-o-painel-r.md`.
+A aplicação usa `boletim` (`kpis.REGRA_INTERRUPCAO`). Cura usa o mesmo
+denominador, para os dois serem lidos na mesma base. Detalhe e medição em
+`paridade-com-o-painel-r.md`.
 
-> "Todos os encerramentos" inclui os registros com código `NA`. Se alguém refizer a conta sem eles, os números saem um pouco diferentes (por exemplo, 23,7% em vez de 23,5%).
+### 5. `SITUA_ENCE` já vem reagrupado no rótulo
 
-### 5. O nome do encerramento vem agrupado
+`valor_lbl` achata em Favorável / Desfavorável / Não avaliado: abandono,
+óbito e falência aparecem todos como "Desfavorável". Para separar, filtre pelo
+**código**, nunca pelo rótulo.
 
-No `valor_lbl`, os encerramentos vêm agrupados em só três nomes: Favorável, Desfavorável e Não avaliado. **Abandono, óbito e falência aparecem todos como "Desfavorável".** Para separar um do outro, **filtre sempre pelo código, nunca pelo nome**.
+### 11. `sinan_landing` tem uma linha `TOTAL`: somar tudo dobra
 
-### 11. O `sinan_landing` tem uma linha `TOTAL`: somar tudo conta em dobro
+A coluna `sexo` traz `M`, `F`, `I` **e `TOTAL`**, que é a soma das demais já
+agregada. Somar o dataset inteiro devolve o dobro. Proporção não sente (os
+dois lados dobram), mas a contagem exibida e o limiar de base pequena sentem.
+O painel em R tem esse dobro; nós lemos só `sexo = 'TOTAL'` (§1 da paridade).
 
-A coluna `sexo` traz `M`, `F`, `I` (ignorado, em alguns anos) **e `TOTAL`**. O `TOTAL` já é a soma dos outros. Então, **somar a tabela inteira dá o dobro**.
+### 18. Agregado e microdado contam populações diferentes
 
-- Nas **porcentagens** isso não aparece, porque o de cima e o de baixo dobram juntos.
-- Nas **contagens mostradas** e no **limite de "base pequena"**, aparece.
+`incidence.casos_total` (2.485 em 2023) são **casos novos**; `sinan_recife`
+(2.749) são **todas as notificações** do ano. Não há coluna no microdado que
+reproduza o filtro do agregado. KPIs e mapa usam o agregado; tópicos e
+pirâmide usam o microdado; a divergência está na tela e explicada na
+metodologia. Perguntado à equipe parceira (§2 da paridade).
 
-**O painel em R tem esse dobro.** Nós lemos só `sexo = 'TOTAL'` (§1 da paridade).
+### 19. HIV tem dois denominadores possíveis
 
-### 18. O agregado e o dado caso a caso contam coisas diferentes
+`incidence.hiv_tested` (nível bairro) conta todos os casos; o
+`sinan_landing` (nível cidade) permite excluir "não realizado" e "em
+andamento". 14,1% contra 17,4% em Recife/2023. Decisão pendente (§3 da
+paridade); até lá o card de bairro e o de cidade não são comparáveis nesse
+indicador.
 
-| Fonte | Recife 2023 | O que conta |
-|---|---:|---|
-| `indicadores_sinan` (SINAN nacional) | **1.685** | **Casos novos**, pela definição do Boletim |
-| `sinan_recife`, filtrado | **1.920** | **Casos novos** do dado caso a caso, sem a deduplicação de transferências do SINAN nacional |
-| `sinan_recife` (linhas) | **2.747** | **Todas as notificações** do ano |
-| `incidence` → `casos_total` | **2.485** | Todas as notificações, na contagem do agregado |
+---
 
-Até 23/out/2026 os cards usavam o `casos_total` do agregado como se fosse "casos novos". Hoje:
-- **números de destaque da cidade** usam o `indicadores_sinan`;
-- **mapa, ranking e bairro** usam os casos novos do dado caso a caso;
-- **tópicos e pirâmide** contam todas as notificações do dado caso a caso.
-
-Por isso **a soma dos bairros não fecha com a cidade**. A diferença está explicada na metodologia e no §2 da paridade.
-
-> Versões antigas deste documento falavam em 2.749 notificações. No arquivo atual são 2.747. Não deu para conferir de onde veio o 2.749, porque o CSV original não fica no servidor.
-
-### 19. O HIV pode ser calculado de dois jeitos
-
-| Nível | Divide por | Recife 2023 |
-|---|---|---:|
-| Bairro (`incidence`) | **todos os casos** (349 ÷ 2.480) | 14,1% |
-| Cidade (`sinan_landing`) | **só os testados**, positivo + negativo (351 ÷ 2.018) | 17,4% |
-
-**A decisão está pendente** (§3 da paridade). Até lá, **o cartão do bairro e o da cidade não podem ser comparados** nesse indicador.
+<p align="center">
+  <a href="../README.md"><img src="../assets/cenarios_logo.webp" alt="Cenários+" height="28"></a><br>
+  <sub>
+    Programa Cenários · Universidade de Brasília ·
+    <a href="../README.md">voltar ao README</a>
+  </sub>
+</p>

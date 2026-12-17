@@ -4,11 +4,13 @@ O dashboard em R simplificava a geometria **a cada redesenho do mapa**. Aqui
 isso é feito uma vez e o resultado vai para GeoParquet, como no painel
 nacional — o ganho de formato medido lá foi de 267 ms para 22 ms na leitura.
 
-Três camadas saem daqui:
+Quatro camadas saem daqui:
 
 - ``bairros.parquet`` — os 94 bairros, que é a unidade do painel
 - ``distritos.parquet`` — os 8 Distritos Sanitários
 - ``recife.parquet`` — o contorno do município
+- ``vizinhos.parquet`` — os municípios em volta, só para o mapa não ficar
+  solto no branco
 
 **Os distritos são dissolvidos a partir dos bairros já simplificados**, e não
 lidos do ``Distrito_per.shp``, que existe na origem. O motivo é o mesmo que
@@ -31,6 +33,7 @@ import time
 from pathlib import Path
 
 import geopandas as gpd
+import shapely
 import topojson as tp
 
 from src.data import config
@@ -164,6 +167,59 @@ def _ler_bairros(origem: Path) -> gpd.GeoDataFrame:
     return saida
 
 
+#: Malha municipal de PE, emprestada do painel estadual. Não é dado de
+#: paciente nem muda: ficar lendo de lá no build evita duplicar 185 municípios
+#: no repositório.
+MALHA_PE = Path(__file__).resolve().parents[2] / "tbpe" / "data" / "geo" / "municipios" / "PE.parquet"
+
+#: Quanto do entorno entra, em graus. 0,22 pega a Região Metropolitana inteira
+#: — Olinda, Jaboatão, Camaragibe, Paulista, São Lourenço — sem puxar o
+#: interior, que o enquadramento nem mostra.
+FOLGA_VIZINHOS = 0.22
+
+
+def _vizinhos(contorno: gpd.GeoDataFrame) -> gpd.GeoDataFrame | None:
+    """O entorno de Recife como **uma massa só**, para o mapa ter chão.
+
+    Sem ela a cidade flutua no branco e não se lê onde está. É o mesmo recurso
+    do painel de chagas, que desenha a América do Sul por baixo.
+
+    **Duas camadas no mesmo arquivo, nesta ordem: a massa e os municípios.**
+    A malha dos vizinhos é do IBGE e a dos bairros é da prefeitura: as duas
+    não coincidem na divisa comum, e desenhados sozinhos sobrava uma fresta
+    branca em volta da cidade inteira — pior que não ter fundo. A primeira
+    feição é a união de tudo, Recife incluído, e tapa o buraco; as seguintes
+    são os municípios, que pintam por cima com a própria borda e devolvem a
+    demarcação. O deck desenha as feições na ordem da lista.
+
+    Devolve ``None`` quando a malha estadual não está à mão — o mapa continua
+    desenhando, só sem o fundo.
+    """
+    if not MALHA_PE.is_file():
+        print(f"vizinhos   malha de PE não encontrada em {MALHA_PE}; pulando")
+        return None
+
+    pe = gpd.read_parquet(MALHA_PE)
+    if pe.crs != contorno.crs:
+        pe = pe.to_crs(contorno.crs)
+
+    x0, y0, x1, y1 = contorno.total_bounds
+    janela = shapely.box(x0 - FOLGA_VIZINHOS, y0 - FOLGA_VIZINHOS,
+                         x1 + FOLGA_VIZINHOS, y1 + FOLGA_VIZINHOS)
+    perto = pe[pe.intersects(janela)].reset_index(drop=True)
+    massa = shapely.union_all([*perto.geometry, *contorno.geometry])
+    fundo = gpd.GeoDataFrame(
+        {"nome_mun": ["(massa)", *perto["nome_mun"]],
+         "geometry": [massa, *perto.geometry]},
+        crs=contorno.crs,
+    )
+    # Mesma tolerância dos bairros: o litoral do fundo encosta no litoral de
+    # Recife, e simplificado mais grosso ele cortava reto onde a cidade faz
+    # curva — a costa aparecia duas vezes, com dois desenhos diferentes.
+    fundo, _ = simplificar(fundo, DIVISOR)
+    return fundo
+
+
 def main() -> None:
     origem = config.data_dir() / "origem" / "malha"
     destino = config.data_dir() / "geo"
@@ -193,6 +249,12 @@ def main() -> None:
     caminho = destino / "recife.parquet"
     contorno.to_parquet(caminho)
     print(f"recife     {len(contorno):>3} feição   {_tamanho(caminho):.3f} MB")
+
+    vizinhos = _vizinhos(contorno)
+    if vizinhos is not None:
+        caminho = destino / "vizinhos.parquet"
+        vizinhos.to_parquet(caminho)
+        print(f"vizinhos   {len(vizinhos):>3} feições  {_tamanho(caminho):.3f} MB")
 
     print(f"em {time.perf_counter() - inicio:.1f}s")
 

@@ -207,3 +207,13 @@ def test_trilha_mostra_o_caminho_percorrido() -> None:
     assert "DS 4" in trilha
     assert "Ibura" in trilha
     assert f"Ano: {nav.ano}" in trilha
+
+
+def test_ir_para_distrito_sai_do_bairro_e_abre_o_distrito() -> None:
+    nav = Navegacao()
+    nav.entrar_bairro("Ibura", nome="Ibura")
+    nav.ir_para_distrito("6", nome="DS - VI")
+    assert nav.nivel == "MUN"
+    assert nav.bairro is None
+    assert nav.ds == "6"
+    assert nav.recorte == "BAIRRO"

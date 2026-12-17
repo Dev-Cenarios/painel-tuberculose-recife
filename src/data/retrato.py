@@ -23,10 +23,11 @@ EIXOS_TEIA = (
 ANO_MIN = 2010
 
 
-def tabela_dos_bairros(esc: Escopo) -> pd.DataFrame:
+def tabela_dos_bairros(esc: Escopo, clausula: str = "", params: tuple = ()) -> pd.DataFrame:
     """Uma linha por ``bairro_key`` com os indicadores da teia e os casos novos."""
     cidade = esc.no_municipio()
-    colunas = {m: valores.por_bairro(cidade, m) for m in (*EIXOS_TEIA, "casos")}
+    colunas = {m: valores.por_bairro(cidade, m, clausula, params)
+               for m in (*EIXOS_TEIA, "casos")}
     return pd.DataFrame(colunas)
 
 

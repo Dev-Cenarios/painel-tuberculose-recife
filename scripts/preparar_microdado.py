@@ -90,6 +90,21 @@ COLUNAS = (
     "TRAT_SUPER",
     "TRATSUP_AT",
     "TRANSF",
+    # pedido da área técnica de Recife (nov/2026)
+    "ANT_RETRO",   # TARV nos casos com HIV
+    "NU_CONTATO",  # contatos identificados
+    "NU_COMU_EX",  # contatos examinados
+    # Unidade notificadora: `ID_UNIDADE` é a primeira, `ID_UNID_AT` a atual.
+    # Eles filtram pela atual, mas a detecção é da primeira. Código de
+    # estabelecimento não é dado de paciente.
+    "ID_UNIDADE",
+    "ID_UNID_AT",
+    "TPUNINOT",     # tipo CNES do estabelecimento, vira a categoria da unidade
+    # encerramento oportuno: o prazo conta do início do tratamento, e é mais
+    # longo na meningoencefálica e na osteoarticular
+    "DT_INIC_TR",
+    "EXTRAPU1_N",
+    "EXTRAPU2_N",
 )
 
 #: Fora de propósito: `DOENCA_TRA` deixou de ser preenchida em Recife a partir

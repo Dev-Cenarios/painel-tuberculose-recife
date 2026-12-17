@@ -88,6 +88,20 @@ def recife() -> gpd.GeoDataFrame:
     return _ler(geo_dir() / "recife.parquet")
 
 
+@lru_cache(maxsize=1)
+def vizinhos() -> list:
+    """Municípios em volta, em GeoJSON, para o mapa ter chão.
+
+    Vazio quando o arquivo não existe: o mapa desenha igual, só sem fundo.
+    """
+    from cenarios_core import mapa
+
+    caminho = geo_dir() / "vizinhos.parquet"
+    if not caminho.is_file():
+        return []
+    return mapa.geometrias_geojson(_ler(caminho))
+
+
 # Houve aqui um `centroides()`, que lia
 # `_geo_cache/municipios_centroids.parquet` e nunca foi chamado por nenhum
 # caminho de produção — só pelo próprio teste. Saiu em 14/ago/2026, junto com o

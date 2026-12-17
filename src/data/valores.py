@@ -88,7 +88,7 @@ def metricas_disponiveis() -> tuple[str, ...]:
     return tuple(COMPOSICAO)
 
 
-def _tabela(esc: Escopo) -> pd.DataFrame:
+def _tabela(esc: Escopo, clausula: str = "", params: tuple = ()) -> pd.DataFrame:
     """Uma linha por bairro, com as colunas cruas do ``incidence``.
 
     Sempre Recife inteiro, em qualquer nível do escopo: o mapa continua
@@ -106,7 +106,9 @@ def _tabela(esc: Escopo) -> pd.DataFrame:
         f"SELECT bairro_key, pop_total FROM read_parquet('{fonte}', hive_partitioning=true)"
     ).fetchdf()
     # bairro sem caso novo no ano entra com zero, não some do mapa
-    tabela = pop.merge(contagens_por_bairro(esc.ano), on="bairro_key", how="left")
+    tabela = pop.merge(
+        contagens_por_bairro(esc.ano, clausula, params), on="bairro_key", how="left"
+    )
     tabela[list(_CONTAGENS)] = tabela[list(_CONTAGENS)].fillna(0)
     return tabela
 
@@ -130,12 +132,12 @@ def _reduzir(tabela: pd.DataFrame, metrica: str, indice: str) -> pd.Series:
     return somas[numerador] / base.replace(0, pd.NA) * fator
 
 
-def por_bairro(esc: Escopo, metrica: str) -> pd.Series:
+def por_bairro(esc: Escopo, metrica: str, clausula: str = "", params: tuple = ()) -> pd.Series:
     """Valor da métrica em cada bairro. Índice: ``bairro_key``."""
-    return _reduzir(_tabela(esc), metrica, "bairro_key").rename(metrica)
+    return _reduzir(_tabela(esc, clausula, params), metrica, "bairro_key").rename(metrica)
 
 
-def por_distrito(esc: Escopo, metrica: str) -> pd.Series:
+def por_distrito(esc: Escopo, metrica: str, clausula: str = "", params: tuple = ()) -> pd.Series:
     """Valor da métrica em cada Distrito Sanitário. Índice: ``ds``.
 
     O vínculo bairro → distrito vem da **malha**, não do dado: o `incidence`
@@ -145,7 +147,7 @@ def por_distrito(esc: Escopo, metrica: str) -> pd.Series:
     """
     from . import geo  # tardio: puxa geopandas, e nem todo caminho precisa
 
-    tabela = _tabela(esc)
+    tabela = _tabela(esc, clausula, params)
     vinculo = geo.bairros()[["bairro_key", "ds"]]
     juncao = tabela.merge(vinculo, on="bairro_key", how="left")
 
@@ -184,21 +186,50 @@ def notas_do_mapa(esc: Escopo, metrica: str, recorte: str) -> pd.Series:
     return pop.map(nota_populacao).rename("nota")
 
 
-def para_o_mapa(esc: Escopo, metrica: str, recorte: str) -> pd.Series:
+def populacao_do_filtro(esc: Escopo, distritos: tuple = ()) -> float | None:
+    """População do recorte **geográfico** do filtro, para as taxas.
+
+    Sem distrito escolhido é Recife inteiro. Com distrito, a soma dos bairros
+    dele — que é o denominador certo quando o filtro diz *onde*, e não *quais
+    casos*. Filtro de serviço não passa por aqui: ali a taxa não existe, ver
+    `filtros.Filtro.restringe_servico`.
+    """
+    from . import geo, leitura
+
+    if not distritos:
+        return leitura.incidencia(esc.no_municipio()).get("pop_total")
+
+    from .filtros import DS_POR_CODIGO
+
+    alvos = {DS_POR_CODIGO.get(d, d) for d in distritos}
+    fonte = caminho(
+        "incidence", doenca=config.cod_agregado(esc.doenca), nivel="BAIRRO", ano=esc.ano
+    )
+    pop = conectar().execute(
+        f"SELECT bairro_key, pop_total FROM read_parquet('{fonte}', hive_partitioning=true)"
+    ).fetchdf()
+    vinculo = geo.bairros()[["bairro_key", "ds"]]
+    junta = pop.merge(vinculo, on="bairro_key", how="inner")
+    return float(junta.loc[junta["ds"].astype(str).isin(alvos), "pop_total"].sum()) or None
+
+
+def para_o_mapa(esc: Escopo, metrica: str, recorte: str,
+                clausula: str = "", params: tuple = ()) -> pd.Series:
     """Valores no recorte que o mapa está desenhando.
 
     ``recorte`` vem de `estado.Navegacao.recorte` — ``BAIRRO`` ou ``DISTRITO``.
     """
     alvo = str(recorte or "BAIRRO").strip().upper()
     if alvo == "DISTRITO":
-        return por_distrito(esc, metrica)
+        return por_distrito(esc, metrica, clausula, params)
     if alvo == "BAIRRO":
-        return por_bairro(esc, metrica)
+        return por_bairro(esc, metrica, clausula, params)
     raise ValueError(f"Recorte desconhecido: {recorte!r}.")
 
 
 def ranking(
-    esc: Escopo, metrica: str, recorte: str = "BAIRRO", top_n: int = 15
+    esc: Escopo, metrica: str, recorte: str = "BAIRRO", top_n: int = 15,
+    clausula: str = "", params: tuple = (),
 ) -> pd.DataFrame:
     """As ``top_n`` maiores geografias do recorte, para as barras.
 
@@ -213,7 +244,7 @@ def ranking(
     Empate é desempatado pelo nome. Sem isso as barras trocam de lugar entre
     reexecuções do Streamlit, o que lê como defeito e não como empate.
     """
-    serie = para_o_mapa(esc, metrica, recorte).dropna()
+    serie = para_o_mapa(esc, metrica, recorte, clausula, params).dropna()
     if serie.empty:
         return pd.DataFrame(columns=["chave", "nome", "valor"])
 

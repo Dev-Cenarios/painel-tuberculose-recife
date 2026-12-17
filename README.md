@@ -1,84 +1,201 @@
-# Painel de Monitoramento da Tuberculose — Recife
+<p align="center">
+  <img src="assets/cenarios_logo.webp" alt="Cenários+" height="72">
+</p>
 
-[![CI](https://github.com/Dev-Cenarios/painel-tuberculose-recife/actions/workflows/ci.yml/badge.svg)](https://github.com/Dev-Cenarios/painel-tuberculose-recife/actions/workflows/ci.yml)
-![Python 3.13](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)
-![Streamlit](https://img.shields.io/badge/streamlit-1.61-FF4B4B?logo=streamlit&logoColor=white)
+<h1 align="center">Painel de Monitoramento da Tuberculose · Recife</h1>
 
-Painel de vigilância da tuberculose no Recife, por **bairro** e **Distrito
-Sanitário**, com os oito indicadores do Boletim Epidemiológico de
-Tuberculose do Ministério da Saúde: incidência, mortalidade, cura,
-interrupção, testagem HIV, coinfecção TB-HIV, teste rápido nos pulmonares e
-não avaliados.
+<p align="center">
+  Vigilância da tuberculose no Recife por <b>bairro</b> e <b>Distrito Sanitário</b>,<br>
+  com os indicadores do Boletim Epidemiológico do Ministério da Saúde.
+</p>
 
-**No ar:** <https://painel.cenarios.unb.br/cenarios/tbrecife/>
+<p align="center">
+  <a href="https://painel.cenarios.unb.br/cenarios/tbrecife/"><img src="https://img.shields.io/badge/%E2%96%B6%20Ver%20o%20painel%20no%20ar-0092C3?style=for-the-badge" alt="Ver o painel no ar"></a>
+</p>
 
-![Tela inicial do painel: os oito indicadores de 2023, mapa de Recife por bairro e canal endêmico](docs/img/painel.png)
+<p align="center">
+  <img src="https://img.shields.io/badge/eixo-Tuberculose-CA6F43" alt="Eixo Tuberculose">
+  <img src="https://img.shields.io/badge/dados-2010%E2%80%932025-0092C3" alt="Dados de 2010 a 2025">
+  <img src="https://img.shields.io/badge/Python-3.13-0092C3?logo=python&logoColor=white" alt="Python 3.13">
+  <img src="https://img.shields.io/badge/Streamlit-1.61-0092C3?logo=streamlit&logoColor=white" alt="Streamlit 1.61">
+  <img src="https://img.shields.io/badge/entrega-Docker-0092C3?logo=docker&logoColor=white" alt="Entrega em Docker">
+  <a href="https://github.com/Dev-Cenarios/painel-tuberculose-recife/actions/workflows/ci.yml"><img src="https://github.com/Dev-Cenarios/painel-tuberculose-recife/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
 
-Cada número, a conta e a distância até o Boletim estão em
-[`docs/metodologia.md`](docs/metodologia.md).
+<p align="center">
+  <a href="https://painel.cenarios.unb.br/cenarios/tbrecife/"><img src="docs/img/painel.webp" alt="Tela do painel em 2024: sete indicadores do Boletim, mapa de incidência por bairro e canal endêmico" width="100%"></a>
+</p>
 
-Painel feito em Python (Streamlit) e entregue como uma **imagem Docker pronta**.
+Este repositório guarda o painel que a equipe do Cenários+ montou para
+acompanhar a tuberculose no Recife (PE). Ele mostra, para a cidade, para cada
+um dos 8 Distritos Sanitários e para cada um dos 94 bairros, os indicadores que
+o Ministério da Saúde publica no Boletim Epidemiológico de Tuberculose:
+incidência, cura, interrupção do tratamento, encerramento no prazo, testagem
+de HIV, tratamento antirretroviral e exame de contatos. É pensado para as
+equipes de vigilância da Secretaria de Saúde e para quem planeja ações nos
+territórios, e é entregue como uma imagem Docker que já leva os dados dentro.
 
-**Os dados já vêm dentro da imagem.** Não precisa configurar banco de dados nem apontar pasta de dados: carregou a imagem, subiu o container, o painel está no ar.
+---
 
-## Para quem vai hospedar
+## Sobre o Projeto
 
-**Só precisa ter Docker** (Docker Engine 24 ou mais novo, ou o Docker Desktop).
+O Programa Cenários, coordenado pelo Prof. Dr. Walter Massa Ramalho da
+Universidade de Brasília (UnB), é uma iniciativa científica e tecnológica que
+reúne pesquisadores, gestores de saúde e parceiros nacionais e internacionais
+para desenvolver soluções inovadoras no enfrentamento de doenças determinadas
+socialmente. Atualmente, o programa é composto por dois grandes eixos de
+pesquisa:
 
-### 1. Carregar a imagem
+### 1. Hanseníase – Modelagem de Cenários de Risco
+Cenários Hanseníase tem como objetivo identificar áreas de risco e cadeias
+invisíveis de transmissão da hanseníase no Brasil, com foco especial nas
+regiões metropolitanas de Brasília (DF), Recife (PE), Palmas (TO) e demais
+capitais. A proposta integra inteligência artificial generativa,
+georreferenciamento por setores censitários e rastreamento de contatos. Os
+resultados incluem um dashboard nacional, algoritmos de análise espacial e
+temporal, e relatórios técnicos para subsidiar ações estratégicas do SUS,
+com foco na redução de desigualdades e modernização da vigilância.
 
-A gente entrega um arquivo chamado `recifetb.tar.gz`. Para carregar:
+### 2. Tuberculose – Cenários de Risco e Determinantes Sociais
+Cenários TB visa apoiar a eliminação da tuberculose como problema de saúde
+pública no Brasil e em países lusófonos africanos e latino-americanos. A
+pesquisa combina modelagem epidemiológica, vinculação de bases de dados
+(linkage) e estratificação de cenários para avaliar a situação dos
+municípios e orientar ações prioritárias. Entre as entregas previstas estão
+toolkits com árvores de decisão e IA, dashboards interativos, matrizes de
+indicadores e metodologias de microplanejamento integradas à atenção
+primária. Também serão promovidas parcerias com municípios e capacitações
+para gestores de saúde.
+
+Este painel, o **painel-tuberculose-recife**, é uma das entregas do eixo
+Tuberculose, com foco no monitoramento dos indicadores do Boletim por bairro e
+Distrito Sanitário do Recife.
+
+[Saiba mais sobre o projeto!](https://cenarios.unb.br/tuberculose-cenarios-de-risco-e-determinantes-sociais/)
+
+### Abordagem Comum
+Ambos os projetos compartilham princípios e tecnologias:
+
+* Uso de dados sociais, econômicos e epidemiológicos para subsidiar decisões.
+* Georreferenciamento de casos para detalhamento espacial.
+* Análise temporal para identificar tendências e rupturas.
+* Ferramentas digitais abertas para garantir transparência e replicabilidade.
+* Interação com gestores e oficinas de validação para alinhar resultados às
+  necessidades locais.
+
+Essa atuação integrada fortalece o SUS, promove equidade em saúde e
+posiciona o Brasil na vanguarda da aplicação de ciência de dados e
+inteligência artificial em saúde pública.
+
+---
+
+## Sumário
+
+1. [Funcionalidades](#1-funcionalidades)
+2. [Estrutura do projeto](#2-estrutura-do-projeto)
+3. [Fonte de dados](#3-fonte-de-dados)
+4. [Tecnologias e pré-requisitos](#4-tecnologias-e-pré-requisitos)
+5. [Instalação](#5-instalação)
+6. [Troubleshooting](#6-troubleshooting)
+7. [Desenvolvedores](#7-desenvolvedores)
+
+---
+
+## 1. Funcionalidades
+
+| | O que faz |
+|---|---|
+| **Sete indicadores do Boletim** | Cards com o valor do ano, a variação contra o ano anterior e uma minissérie. Cura e interrupção usam a coorte fechada; no ano em curso o card avisa que os tratamentos ainda não terminaram. ([metodologia](docs/metodologia.md)) |
+| **Frase de leitura rápida** | Uma linha no topo resume o ano: casos novos, incidência, comparação com o ano anterior e a cura frente à meta de 85%. |
+| **Mapa por bairro ou Distrito Sanitário** | Clique num bairro para abrir o detalhe dele. Três métricas (incidência, casos novos, cura) e três escalas de cor: escala fixa com nome em cada faixa (padrão, permite comparar anos), quebras naturais e quartis. ([metodologia](docs/metodologia.md)) |
+| **Trilha Recife › Distrito › bairro** | Mostra onde você está e volta um nível com um clique. |
+| **Aba Bairro** | Posição do bairro entre os 94, gráfico de teia contra o total da cidade e a série do bairro ao lado da do Recife. |
+| **Evolução temporal** | Canal endêmico com os cinco anos anteriores e mapa de calor mês a mês. |
+| **Desfechos** | Caminho dos casos novos (diagrama de Sankey) e cura por ano com as metas. |
+| **Ranking e pirâmide etária** | Ranking de bairros ou distritos e a distribuição por sexo e idade. |
+| **Filtros** | Mês, Distrito Sanitário de residência, categoria e unidade de saúde, confirmação laboratorial, tipo de entrada, entre outros. |
+| **Link que guarda a tela** | Ano, métrica, recorte e bairro ficam no endereço: o link copiado abre a mesma visão. |
+| **Tema claro e escuro, e celular** | Claro por padrão, escuro num botão; o layout se ajusta a telas pequenas. |
+
+---
+
+## 2. Estrutura do projeto
+
+```text
+painel-tuberculose-recife/
+├── app.py                  # ponto de entrada: a página do painel
+├── src/
+│   ├── data/               # leitura e cálculo: indicadores, mapa, canal, filtros
+│   ├── doencas/            # configuração da tuberculose: cores, rótulos, faixas do mapa
+│   ├── theme/              # identidade visual: cartões, faixa do título, tema
+│   └── estado.py           # navegação Recife › Distrito › bairro
+├── scripts/                # preparação dos dados e da geometria
+├── tests/                  # testes automatizados, incluindo conferência contra o Boletim
+├── docs/                   # metodologia, contrato de dados e publicação
+├── assets/                 # logo, bandeira e imagem de prévia
+├── vendor/                 # cenarios-core, núcleo comum dos painéis (mapa e gráficos)
+├── Dockerfile              # imagem de entrega, com os dados dentro
+└── docker-compose.yml      # subir com um comando
+```
+
+---
+
+## 3. Fonte de dados
+
+| Fonte | O que entra | Granularidade |
+|---|---|---|
+| **SINAN** (Sistema de Informação de Agravos de Notificação) | Notificações de tuberculose com residência no Recife | caso, por bairro e Distrito Sanitário |
+| **SIM** (Sistema de Informações sobre Mortalidade) | Óbitos por tuberculose | cidade |
+| **IBGE** e projeção própria | População por bairro; 2024 e 2025 projetados a partir de 2023 | bairro, ano |
+| **Prefeitura do Recife** | Malha dos 94 bairros e dos 8 Distritos Sanitários | polígono |
+
+- **Período:** 2010 a 2025. Os indicadores de desfecho (cura, interrupção, encerramento) vão até 2024, o último ano com tratamentos concluídos.
+- **Régua:** os números da cidade seguem o Boletim Epidemiológico de Tuberculose do Ministério da Saúde; a conferência está em [`docs/metodologia.md`](docs/metodologia.md).
+- **Privacidade (LGPD):** a imagem não leva dado nominal. Antes de qualquer gravação são descartados 27 identificadores (nome, nome da mãe, nascimento, cartão SUS, endereço, telefone, coordenadas, entre outros), e um teste abre a imagem pronta para conferir. Detalhes em [`docs/dados.md`](docs/dados.md).
+
+---
+
+## 4. Tecnologias e pré-requisitos
+
+| Camada | Tecnologia |
+|---|---|
+| Linguagem | Python 3.13 |
+| Aplicação | Streamlit 1.61 |
+| Dados | DuckDB 1.5 sobre Parquet, pandas 3.0, GeoPandas 1.1 |
+| Mapa e gráficos | deck.gl (pydeck 0.9) e ECharts, via [cenarios-core](vendor/) 0.24 |
+| Entrega | Docker, com `HEALTHCHECK` |
+
+**Para hospedar:** só o Docker (Engine 24 ou mais novo, ou Docker Desktop).
+**Para desenvolver:** Python 3.13 e as dependências fixas em `requirements.lock.txt`.
+
+---
+
+## 5. Instalação
+
+### Hospedar a imagem pronta
 
 ```bash
+# 1. carregar a imagem entregue
 docker load -i recifetb.tar.gz
-```
 
-Para conferir se carregou:
-
-```bash
-docker image ls recifetb
-```
-
-### 2. Subir o painel
-
-**Jeito mais simples**, direto na porta 8501:
-
-```bash
+# 2. subir na porta 8501
 docker run -d --name recifetb --restart unless-stopped -p 8501:8501 recifetb:latest
 ```
 
-Depois é só abrir `http://<endereço-do-servidor>:8501/`.
-
-**Em outra porta e num caminho próprio**, por exemplo atrás de um nginx que encaminha `/cenarios/tbrecife/`:
+Abra `http://<servidor>:8501/`. Para servir num subcaminho, atrás de um proxy:
 
 ```bash
 docker run -d --name recifetb --restart unless-stopped \
-  -p 8080:8501 \
-  -e BASE_URL_PATH=cenarios/tbrecife \
-  recifetb:latest
+  -p 8080:8501 -e BASE_URL_PATH=cenarios/tbrecife recifetb:latest
 ```
 
-Depois é só abrir `http://<endereço-do-servidor>:8080/cenarios/tbrecife/`.
-
-**Ou com o `docker-compose.yml` que vem junto:**
+Ou, com o `docker-compose.yml` do repositório:
 
 ```bash
 PORTA=8080 BASE_URL_PATH=cenarios/tbrecife docker compose up -d
 ```
 
-> ⚠️ **Atenção: com o `docker-compose.yml`, a porta só abre para a própria máquina** (`127.0.0.1`), por segurança. Ou seja, o painel **não** abre direto de outro computador em `http://<servidor>:8080`. Ele é feito para ficar **atrás de um nginx** na mesma máquina (veja "Proxy reverso" abaixo). Se você quer acessar direto, sem nginx, use o `docker run -p ...` acima.
-
-### Configuração
-
-| Variável | Padrão | Para que serve |
-|---|---|---|
-| `BASE_URL_PATH` | vazio | O "caminho" do painel no endereço. Escreva **sem** barra no começo e no fim (`cenarios/tbrecife`). Vazio = o painel fica na raiz. |
-
-**Só essa.** Dentro do container a porta é sempre 8501. Para mudar a porta de fora, troque o primeiro número do `-p` (ou a variável `PORTA`, no compose).
-
-### Proxy reverso (nginx)
-
-O Streamlit mantém uma conexão aberta com o navegador (WebSocket). Por isso, o bloco do nginx precisa destas linhas:
+No nginx, o Streamlit precisa de WebSocket:
 
 ```nginx
 location /cenarios/tbrecife/ {
@@ -91,93 +208,51 @@ location /cenarios/tbrecife/ {
 }
 ```
 
-**O `BASE_URL_PATH` do container tem que ser igual ao caminho do `location`.** Senão a página abre em branco.
+**Atualizar os dados:** extração nova é imagem nova. Carregue o novo
+`recifetb.tar.gz` e recrie o container.
 
-### Como saber se está funcionando
-
-A imagem se testa sozinha (`HEALTHCHECK`). Uns 40 segundos depois de subir, o `docker ps` mostra o container como `healthy`.
-
-Para testar na mão, abra `http://<servidor>:<porta>/<BASE_URL_PATH>/_stcore/health`. A resposta deve ser `ok`.
-
-### Quanto de máquina precisa
-
-Medimos uns **300 MB de memória** em uso normal. Esse número sobe quando várias pessoas usam ao mesmo tempo.
-
-O `docker-compose.yml` limita o container a **1,5 GB de memória e 2 CPUs**, o que é bem mais do que o painel usa. O limite existe para que, se algo der errado, o painel não derrube a máquina inteira.
-
-### Atualizar os dados
-
-Como os dados ficam dentro da imagem, **dado novo = imagem nova**. A gente entrega outro `recifetb.tar.gz`, e aí é só carregar e recriar o container:
+### Rodar para desenvolvimento
 
 ```bash
-docker load -i recifetb.tar.gz
-docker rm -f recifetb
-docker run -d --name recifetb --restart unless-stopped -p 8501:8501 recifetb:latest
-```
-
-## Privacidade
-
-**A imagem não tem nenhum dado que identifique paciente.**
-
-- O dado que vai dentro da imagem é um arquivo Parquet do qual já foram tirados **27 campos de identificação**: nome, nome da mãe, data de nascimento, cartão do SUS, CEP, telefone, endereço, coordenadas, número da notificação, entre outros.
-- O arquivo original (CSV), que tem esses campos, **nunca entra na imagem**. O `.dockerignore` barra.
-- O teste `tests/test_imagem.py` **abre a imagem pronta e confere** que não tem CSV, nem a pasta de origem, nem coluna de identificação lá dentro.
-
-## Para quem desenvolve
-
-Para rodar no seu computador:
-
-```bash
-python -m venv .venv && .venv/Scripts/activate      # no Linux/Mac: source .venv/bin/activate
+git clone https://github.com/Dev-Cenarios/painel-tuberculose-recife.git
+cd painel-tuberculose-recife
+python -m venv .venv
+source .venv/bin/activate        # no Windows: .venv\Scripts\activate
 pip install -r requirements.lock.txt
 streamlit run app.py
+pytest                           # testes; os que dependem de dados são pulados sem eles
 ```
 
-**Os dados que o painel usa** são gerados a partir da pasta `data/origem/`, que **não vai para o git**, por dois scripts:
+Os dados não estão no repositório. Quem tem acesso à base do projeto os gera
+com os scripts de `scripts/`, como descrito em [`docs/dados.md`](docs/dados.md).
 
-- `scripts/preparar_microdado.py`: lê o CSV original, tira os identificadores e grava o Parquet;
-- `scripts/preparar_geometria.py`: prepara o contorno dos bairros e distritos para o mapa.
+---
 
-**Testes:** rode `pytest`. Sem a pasta `data/`, os testes que precisam de dado são pulados. Sem a imagem `recifetb:latest` construída, os testes da imagem também são pulados.
+## 6. Troubleshooting
 
-**Para montar a imagem e gerar o arquivo de entrega:**
-
-```bash
-docker build -t recifetb:latest .
-pytest tests/test_imagem.py
-docker save recifetb:latest | gzip > entrega/recifetb.tar.gz
-```
-
-O `pytest tests/test_imagem.py` fica **antes** do `docker save` de propósito: se ele falhar, a imagem não vai para ninguém.
-
-## Onde ler mais
-
-| Arquivo | Para quem | O que explica |
+| Sintoma | Causa provável | O que fazer |
 |---|---|---|
-| [`docs/metodologia.md`](docs/metodologia.md) | Quem usa o painel | Cada indicador, o mapa e o canal endêmico: a conta e o motivo de cada um. |
-| [`docs/dados.md`](docs/dados.md) | Quem prepara os dados | De onde vêm os dados, quais arquivos o painel lê, como são preparados, privacidade e armadilhas. |
-| [`docs/paridade-com-o-painel-r.md`](docs/paridade-com-o-painel-r.md) | A equipe parceira (do painel em R) | Cada diferença entre este painel e o painel em R, medida e explicada, e o que ainda está em aberto. |
-| [`docs/publicacao.md`](docs/publicacao.md) | Quem cuida do painel | O painel no ar no nosso servidor: endereço, container e como atualizar. |
-| [`docs/performance.md`](docs/performance.md) | Quem cuida do painel | Quanto tempo cada leitura de dados leva hoje, para comparar no futuro. |
-| [`desenvolvimento.md`](docs/desenvolvimento.md) | Quem cuida do código | Arquitetura, comandos e armadilhas do código. |
+| A página abre e fica em branco atrás do proxy | o `location` do nginx não repassa WebSocket | use o bloco da seção 5, com `Upgrade` e `Connection` |
+| Painel abre na raiz, mas não no subcaminho | `BASE_URL_PATH` diferente do caminho do proxy | use o mesmo caminho nos dois, sem barra no começo nem no fim |
+| `docker ps` mostra `unhealthy` | o painel ainda está subindo | espere cerca de 40 s; o teste manual é `http://<servidor>:<porta>/<BASE_URL_PATH>/_stcore/health`, que responde `ok` |
+| Mudou código em `src/` e nada mudou na tela | o Streamlit não recarrega módulos importados | reinicie o `streamlit run` |
 
-## Família Cenários+
+---
 
-| Painel | Repositório |
-|---|---|
-| Tuberculose — Brasil | [painel-tuberculose-brasil](https://github.com/Dev-Cenarios/painel-tuberculose-brasil) |
-| Tuberculose — Pernambuco | [painel-tuberculose-pernambuco](https://github.com/Dev-Cenarios/painel-tuberculose-pernambuco) |
-| Tuberculose — Recife | [painel-tuberculose-recife](https://github.com/Dev-Cenarios/painel-tuberculose-recife) |
-| Tuberculose — Distrito Federal | [painel-tuberculose-df](https://github.com/Dev-Cenarios/painel-tuberculose-df) |
-| Hanseníase — Brasil | [painel-hanseniase-brasil](https://github.com/Dev-Cenarios/painel-hanseniase-brasil) |
-| Hanseníase — Pernambuco | [painel-hanseniase-pernambuco](https://github.com/Dev-Cenarios/painel-hanseniase-pernambuco) |
-| Hanseníase — Distrito Federal | [painel-hanseniase-df](https://github.com/Dev-Cenarios/painel-hanseniase-df) |
+## 7. Desenvolvedores
 
-## Como citar e licença
+| Nome | Papel | Contato |
+|---|---|---|
+| Matheus Cardoso | desenvolvimento do painel | *a confirmar* |
 
-Se usar o painel ou o código num trabalho, use o botão **"Cite this
-repository"** aqui no GitHub, que lê o [`CITATION.cff`](CITATION.cff).
+---
 
-O código é aberto, sob a licença [MIT](LICENSE): pode ser usado, copiado e
-adaptado, desde que o aviso de copyright do Projeto Cenários vá junto. A
-licença vale para o código. Os dados são do Ministério da Saúde e da Prefeitura do Recife, e seguem as regras de cada fonte.
+<p align="center">
+  <img src="assets/cenarios_logo.webp" alt="Cenários+" height="36"><br>
+  <sub>
+    Programa Cenários · Universidade de Brasília<br>
+    <a href="https://painel.cenarios.unb.br/">Todos os painéis</a> ·
+    <a href="https://cenarios.unb.br/">cenarios.unb.br</a> ·
+    Licença MIT · <a href="CITATION.cff">Como citar</a>
+  </sub>
+</p>

@@ -42,6 +42,11 @@ CORES = {
     # cor da métrica.
     "pop": "#6B7280",
     "incid": "#92400E",
+    # As três do pedido de Recife: TARV e contatos são cuidado (azul da
+    # testagem), encerramento oportuno é desfecho bom (verde da cura).
+    "tarv_pct": "#1E73BE",
+    "contatos_exam_pct": "#0E7490",
+    "encerramento_oportuno_pct": "#16A34A",
     # Herda o azul da família, e ele **colide com o cromo institucional**:
     # `#1D4ED8` e `#12346B` são ambos azuis, e no mapa a mortalidade fica
     # perto demais da cor de marca — o leitor pode ler identidade onde há
@@ -76,22 +81,28 @@ ROTULOS = {
     "interrupcao_trat_pct": "Interrupção de tratamento (%)",
     "testagem_hiv_pct": "Testagem para HIV entre os casos novos (%)",
     "coinfeccao_pct": "Coinfecção TB-HIV entre os casos novos (%)",
+    "tarv_pct": "HIV em uso de TARV (%)",
+    "contatos_exam_pct": "Contatos examinados dos casos novos pulmonares (%)",
+    "encerramento_oportuno_pct": "Casos notificados encerrados oportunamente (%)",
     "trm_pct": "TRM-TB nos casos novos pulmonares (%)",
     "nao_avaliados_pct": "Não avaliados: transferência e sem encerramento (%)",
 }
 
 #: Quais KPIs aparecem e em que ordem.
+#: A faixa é a lista de indicadores que a área técnica de Recife monitora
+#: (documento de nov/2026, pela Rafaela). `mortalidade`, `coinfeccao_pct`,
+#: `trm_pct` e `nao_avaliados_pct` continuam definidos e calculados — só
+#: saíram da faixa até eles confirmarem se querem de volta.
 LAYOUT_KPI = (
     # carga
     "incid",
-    "mortalidade",
     "cura_pct",
     "interrupcao_trat_pct",
+    "encerramento_oportuno_pct",
     # cuidado
     "testagem_hiv_pct",
-    "coinfeccao_pct",
-    "trm_pct",
-    "nao_avaliados_pct",
+    "tarv_pct",
+    "contatos_exam_pct",
 )
 
 #: KPIs de proporção que mostram a fração de onde saem, sob o valor.
@@ -109,6 +120,9 @@ FRACAO_KPI = {
     "testagem_hiv_pct": ("hiv_testados", "casos"),
     "coinfeccao_pct": ("hiv_positivos", "casos"),
     "trm_pct": ("trm_realizados", "pulmonares"),
+    "tarv_pct": ("tarv", "hiv_positivos"),
+    "contatos_exam_pct": ("contatos_examinados", "contatos_identificados"),
+    "encerramento_oportuno_pct": ("encerrados_oportuno", "notificados"),
 }
 
 #: Métricas que o mapa e o ranking sabem desenhar.
@@ -128,6 +142,11 @@ FRACAO_KPI = {
 # sem mortalidade: o SIM não tem bairro
 METRICAS_MAPA = ("incid", "casos", "cura_pct")
 
+#: Só valem até `config.ANO_MAX_DESFECHO`: dependem do caso ter encerrado.
+DEPENDE_DE_DESFECHO = frozenset(
+    {"cura_pct", "interrupcao_trat_pct", "nao_avaliados_pct", "encerramento_oportuno_pct"}
+)
+
 
 #: Métricas em que uma queda é boa. `cura` fica de fora de propósito.
 BOM_SE_CAI = frozenset(
@@ -137,10 +156,15 @@ BOM_SE_CAI = frozenset(
 )
 
 #: Métricas exibidas com casas decimais.
+#: As taxas cujo denominador é a **população** — e que por isso não
+#: sobrevivem a um filtro que recorta quais casos entram no numerador.
+TAXAS_POR_POPULACAO = frozenset({"incid", "mortalidade", "taxa_det_0_14"})
+
 TAXAS = frozenset(
     {"incid", "mortalidade", "letalidade", "taxa_det_0_14",
      "hiv_pos_pct", "interrupcao_trat_pct", "cura_pct",
-     "testagem_hiv_pct", "coinfeccao_pct", "trm_pct", "nao_avaliados_pct"}
+     "testagem_hiv_pct", "coinfeccao_pct", "trm_pct", "nao_avaliados_pct",
+     "tarv_pct", "contatos_exam_pct", "encerramento_oportuno_pct"}
 )
 
 #: Paletas explícitas do mapa, herdadas do original. Quando existem, têm
@@ -229,6 +253,9 @@ ROTULOS_CURTOS = {
     # A unidade fica no rótulo das taxas de propósito: um "156,06" sem "por
     # 100 mil" ao lado é um número sem grandeza.
     "incid": "Incidência /100 mil",
+    "tarv_pct": "HIV em TARV",
+    "contatos_exam_pct": "Contatos examinados",
+    "encerramento_oportuno_pct": "Encerrados no prazo",
     "casos": "Casos novos",
     "mortalidade": "Mortalidade /100 mil",
     "interrupcao_trat_pct": "Interrupção",
@@ -263,6 +290,12 @@ ICONES_KPI = {
     "coinfeccao_pct": '<path d="M19 5L5 19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/>',
     # microscópio simplificado: TRM
     "trm_pct": '<path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/>',
+    # comprimido: TARV
+    "tarv_pct": '<rect x="3" y="9" width="18" height="6" rx="3"/><path d="M12 9v6"/>',
+    # duas pessoas: contatos
+    "contatos_exam_pct": '<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><path d="M16 6.2a3 3 0 0 1 0 5.6"/><path d="M18.5 19a5.5 5.5 0 0 0-3-4.4"/>',
+    # relógio: encerramento no prazo
+    "encerramento_oportuno_pct": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     # interrogação: sem desfecho
     "nao_avaliados_pct": '<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6"/><path d="M12 17h.01"/>',
 }
@@ -404,6 +437,19 @@ def grupo_da(codigo: str) -> str:
 #: quê, e a resposta muda o número em quase quatro pontos. Os textos saem das
 #: fórmulas em `src/data/indicadores.py` — mudou lá, muda aqui.
 DESCRICOES = {
+    "tarv_pct": (
+        "Casos novos com HIV positivo que estavam em uso de antirretroviral, "
+        "sobre o total de casos novos com HIV positivo."
+    ),
+    "contatos_exam_pct": (
+        "Contatos examinados sobre contatos identificados, nos casos novos "
+        "pulmonares. A meta do Ministério é 80%."
+    ),
+    "encerramento_oportuno_pct": (
+        "Casos encerrados no prazo do Caderno de Indicadores do MS: até 9 "
+        "meses do início do tratamento (15 meses na meningoencefálica e na "
+        "osteoarticular). Conta todos os tipos de entrada, não só casos novos."
+    ),
     "incid": (
         "Casos novos (caso novo, não sabe e pós-óbito) por 100 mil habitantes, "
         "do SINAN nacional — a base do Boletim Epidemiológico."

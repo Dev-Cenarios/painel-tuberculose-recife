@@ -26,7 +26,7 @@ def test_canal_tem_faixa_muda_referencias_e_ano_por_cima() -> None:
     assert opt["series"][0]["data"] == [1.0, 1.5]
     assert opt["series"][1]["data"] == [1.0, 1.0]
     # As duas séries mudas ficam fora da legenda e do tooltip.
-    assert opt["legend"]["data"] == ["Ano selecionado", "2022", "2023", "Q1", "Q3"]
+    assert opt["legend"]["data"] == ["Ano selecionado", "2022", "2023", "Limite inferior", "Limite superior"]
     assert set(opt["tooltip"]["ocultas"]) == {s["name"] for s in opt["series"][:2]}
     assert opt["series"][-1]["data"] == [2.4, 1.1]
     assert opt["xAxis"]["data"] == ["Jan", "Fev"]

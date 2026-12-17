@@ -18,7 +18,8 @@ from dataclasses import replace
 from src.data import canal, config, leitura
 from src.data.escopo import Escopo
 
-ANO = config.ANO_MAX_RECIFE
+#: ano de referência conferido; o último muda a cada extração
+ANO = 2023
 
 #: Q1 e Q3 de cada mês de 2023, lidos da especificação ECharts do painel no ar
 #: em 28/ago/2026. Ver `tests/paridade/referencia_r.json`.

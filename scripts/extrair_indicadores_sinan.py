@@ -36,6 +36,12 @@ DESTINO_MENSAL = DESTINO.with_name("recife_mensal.parquet")
 # Recife em 6 e 7 dígitos
 RECIFE = ("261160", "2611606")
 
+#: Prazos do encerramento oportuno, em dias da data de início do tratamento
+#: (ou do diagnóstico, quando aquela falta). Confirmados pela área técnica de
+#: Recife em nov/2026, do Caderno de Indicadores do MS.
+PRAZO_OPORTUNO = 270       # esquema básico, 6 meses de tratamento
+PRAZO_OPORTUNO_LONGO = 450  # meningoencefálica e osteoarticular, 12 meses
+
 _CASOS_NOVOS = """
 WITH t AS (
     SELECT * FROM (
@@ -71,8 +77,54 @@ SELECT
     count(*) FILTER (
         WHERE situacao_encerramento IS NULL
            OR situacao_encerramento IN ('Transferencia', 'Nao informado')
-    ) AS nao_avaliados
+    ) AS nao_avaliados,
+    -- pedido da área técnica de Recife (nov/2026)
+    count(*) FILTER (WHERE resultado_hiv = 'Positivo'
+                       AND uso_antirretroviral_tratamento = 'Sim') AS tarv,
+    coalesce(sum(numero_contatos_identificados) FILTER (
+        WHERE forma_clinica IN ('Pulmonar', 'Pulmonar + Extrapulmonar')), 0)
+        AS contatos_identificados,
+    coalesce(sum(numero_contatos_examinados) FILTER (
+        WHERE forma_clinica IN ('Pulmonar', 'Pulmonar + Extrapulmonar')), 0)
+        AS contatos_examinados
 FROM t
+GROUP BY 1
+ORDER BY 1
+"""
+
+#: Encerramento oportuno, na regra do Caderno de Indicadores que a área
+#: técnica de Recife mandou em nov/2026:
+#:
+#: - prazo conta da **data de início do tratamento**, e da data de diagnóstico
+#:   quando aquela não foi preenchida;
+#: - 270 dias no esquema básico, 450 na meningoencefálica e na osteoarticular;
+#: - **todos os tipos de entrada**, não só os casos novos — por isso não usa
+#:   o CTE `_CASOS_NOVOS`.
+SQL_OPORTUNO = """
+WITH t AS (
+    SELECT * FROM (
+        SELECT *, row_number() OVER (PARTITION BY sk_sinan_tube ORDER BY dt_notificacao) AS _o
+        FROM silver.tuberculose
+        WHERE municipio_residencia_id IN %(recife)s
+    ) x
+    WHERE _o = 1
+), b AS (
+    SELECT
+        ano_notificacao::int AS ano,
+        coalesce(dt_inicio_tratamento, dt_diagnostico) AS inicio,
+        dt_encerramento,
+        CASE WHEN extrapulmonar_localizacao_1 IN ('Meningoencefalico', 'Ossea')
+               OR extrapulmonar_localizacao_2 IN ('Meningoencefalico', 'Ossea')
+             THEN %(prazo_longo)s ELSE %(prazo)s END AS prazo
+    FROM t
+)
+SELECT ano,
+       count(*) AS notificados,
+       count(*) FILTER (
+           WHERE dt_encerramento IS NOT NULL AND inicio IS NOT NULL
+             AND dt_encerramento - inicio <= prazo
+       ) AS encerrados_oportuno
+FROM b
 GROUP BY 1
 ORDER BY 1
 """
@@ -101,8 +153,8 @@ def extrair(sql: str = SQL) -> pd.DataFrame:
     import psycopg2
 
     _carregar_env()
-    if not (os.environ.get("CENARIOS_HOST") and os.environ.get("CENARIOS_USER") and os.environ.get("CENARIOS_PASSWORD")):
-        raise RuntimeError("Credenciais ausentes: preencha CENARIOS_HOST, CENARIOS_USER e CENARIOS_PASSWORD no .env.")
+    if not (os.environ.get("CENARIOS_USER") and os.environ.get("CENARIOS_PASSWORD")):
+        raise RuntimeError("Credenciais ausentes: preencha CENARIOS_USER e CENARIOS_PASSWORD no .env.")
     conexao = psycopg2.connect(
         host=os.environ["CENARIOS_HOST"],
         port=int(os.environ.get("CENARIOS_PORT", "5432")),
@@ -115,7 +167,8 @@ def extrair(sql: str = SQL) -> pd.DataFrame:
     try:
         conexao.set_session(readonly=True, autocommit=True)
         with conexao.cursor() as cur:
-            cur.execute(sql, {"recife": RECIFE})
+            cur.execute(sql, {"recife": RECIFE, "prazo": PRAZO_OPORTUNO,
+                              "prazo_longo": PRAZO_OPORTUNO_LONGO})
             colunas = [c.name for c in cur.description]
             return pd.DataFrame(cur.fetchall(), columns=colunas)
     finally:
@@ -127,7 +180,7 @@ def main() -> None:
     p.add_argument("--destino", type=Path, default=DESTINO)
     a = p.parse_args()
     a.destino.parent.mkdir(parents=True, exist_ok=True)
-    df = extrair()
+    df = extrair().merge(extrair(SQL_OPORTUNO), on="ano", how="left")
     df.to_parquet(a.destino, index=False)
     print(f"{len(df)} anos em {a.destino}")
     print(df.tail(4).to_string(index=False))

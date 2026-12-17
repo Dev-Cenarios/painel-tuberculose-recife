@@ -68,3 +68,15 @@ def test_retrato_de_guabiraba() -> None:
     assert retrato.posicao(tabela["incid"], "GUABIRABA") == 10
     serie = retrato.serie_do_bairro(b).set_index("ano")
     assert serie.loc[2023, "casos"] == 17 and serie.index.min() == 2010
+
+
+def test_threads_nao_trocam_resultado_na_conexao() -> None:
+    """O aquecimento roda numa thread e a sessão noutra; com uma conexão só,
+    o `fetchdf()` de uma voltava `None` (tbpe na VM, 16/dez/2026)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from src.data import indicadores
+
+    with ThreadPoolExecutor(8) as ex:
+        totais = list(ex.map(lambda a: indicadores._do_boletim(a)["casos"], [2023, 2024] * 20))
+    assert set(totais) == {1685.0, 1626.0}

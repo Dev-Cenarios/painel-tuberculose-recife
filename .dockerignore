@@ -41,6 +41,9 @@ __pycache__/
 # --- Nada disto roda em produção ----------------------------------------
 tests/
 scripts/
+!scripts/preparar_metatags.py
+!scripts/cache_componentes.py
+!scripts/tema_padrao_claro.py
 docs/
 *.md
 .env

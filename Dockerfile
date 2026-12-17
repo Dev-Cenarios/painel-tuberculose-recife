@@ -39,6 +39,19 @@ COPY requirements.lock.txt .
 COPY vendor/ vendor/
 RUN pip install --no-cache-dir -r requirements.lock.txt
 
+# Título, descrição e Open Graph no HTML do Streamlit: sem isto o link no WhatsApp
+# aparece como "Streamlit". Falha o build se a âncora sumir numa versão nova.
+COPY scripts/preparar_metatags.py /tmp/
+RUN python /tmp/preparar_metatags.py && rm /tmp/preparar_metatags.py
+# JS de componente com prazo de cache: sem isto cada gráfico baixava o ECharts
+COPY scripts/cache_componentes.py /tmp/
+RUN python /tmp/cache_componentes.py && rm /tmp/cache_componentes.py
+# abre claro mesmo com o sistema escuro; o botão sol/lua troca
+COPY scripts/tema_padrao_claro.py /tmp/
+RUN python /tmp/tema_padrao_claro.py && rm /tmp/tema_padrao_claro.py
+# a imagem da prévia sai pelo estático do Streamlit, sob o caminho do painel
+COPY assets/preview.png /usr/local/lib/python3.13/site-packages/streamlit/static/preview.png
+
 # Código.
 COPY app.py .
 COPY src/ src/

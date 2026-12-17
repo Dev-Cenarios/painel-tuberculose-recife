@@ -131,3 +131,15 @@ def test_o_codigo_de_preparo_nao_viaja() -> None:
     arquivos = _listar("/app")
     assert not any("/scripts/" in a for a in arquivos)
     assert not any("/tests/" in a for a in arquivos)
+
+
+@precisa_da_imagem
+def test_js_de_componente_tem_prazo_de_cache() -> None:
+    """Sem prazo, cada gráfico baixava o ECharts de novo (16/dez/2026)."""
+    saida = subprocess.run(
+        [_docker(), "run", "--rm", "--entrypoint", "python", IMAGEM, "-c",
+         "import streamlit, pathlib; p = pathlib.Path(streamlit.__file__).parent / "
+         "'web/server/starlette/starlette_routes.py'; print(p.read_text().count('max-age=86400'))"],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert saida.stdout.strip() == "2", saida.stderr

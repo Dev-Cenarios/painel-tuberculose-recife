@@ -15,10 +15,21 @@ Definições (quadro de métodos do Boletim de TB 2024):
 - desfechos sobre casos novos sem falência, mudança de esquema e TB-DR;
   interrupção = abandono + abandono primário; não avaliados = transferência
   + sem encerramento.
+
+Os três últimos vieram do pedido da área técnica de Recife (nov/2026):
+
+- TARV: em uso de antirretroviral / casos novos com HIV positivo;
+- contatos examinados / contatos identificados, só dos pulmonares;
+- encerramento oportuno: encerrados dentro do prazo / **todos os
+  notificados**, não só os casos novos — é a regra do Caderno de Indicadores
+  do MS que a área técnica confirmou em nov/2026. O prazo conta da data de
+  início do tratamento (ou do diagnóstico, quando falta) e é de 270 dias no
+  esquema básico, 450 na meningoencefálica e na osteoarticular.
 """
 
 from __future__ import annotations
 
+from functools import lru_cache
 from types import SimpleNamespace
 
 import pandas as pd
@@ -26,12 +37,21 @@ import pandas as pd
 from . import config, leitura
 from .conexao import conectar
 from .escopo import Escopo
-from .microdado import CASO_NOVO, MESES, _fonte, _sem_zero_a_esquerda
+from .microdado import CASO_NOVO, MESES, _data, _fonte, _sem_zero_a_esquerda
 
 POR_100K = 100_000
 
 #: denominador menor que isto vira "sem dado", como no mapa
 MINIMO_PARA_PROPORCAO = 5
+
+#: Prazos do encerramento oportuno, em dias. Mesmos valores do
+#: `scripts/extrair_indicadores_sinan.py`.
+PRAZO_OPORTUNO = 270
+PRAZO_OPORTUNO_LONGO = 450
+
+#: Localização extrapulmonar com tratamento de 12 meses, na EXTRAPU1_N/2_N:
+#: 4 é óssea (osteoarticular) e 7 meningoencefálica.
+_EXTRAPU_LONGO = ("4", "7")
 
 #: (percentual, numerador, denominador) de cada KPI de proporção
 PROPORCOES = {
@@ -41,12 +61,17 @@ PROPORCOES = {
     "testagem_hiv_pct": ("hiv_testados", "casos"),
     "coinfeccao_pct": ("hiv_positivos", "casos"),
     "trm_pct": ("trm_realizados", "pulmonares"),
+    "tarv_pct": ("tarv", "hiv_positivos"),
+    "contatos_exam_pct": ("contatos_examinados", "contatos_identificados"),
+    "encerramento_oportuno_pct": ("encerrados_oportuno", "notificados"),
 }
 
 _CONTAGENS = (
     "casos", "hiv_testados", "hiv_positivos", "pulmonares", "trm_realizados",
     "desfecho_base", "curas", "interrupcoes", "nao_avaliados",
     "obitos_tb", "obitos_outras", "transferencias",
+    "tarv", "contatos_identificados", "contatos_examinados",
+    "notificados", "encerrados_oportuno",
 )
 
 
@@ -169,9 +194,31 @@ def serie_desfechos_cidade() -> pd.DataFrame:
 
 # códigos da ficha do SINAN no microdado
 _ENCE = _sem_zero_a_esquerda("SITUA_ENCE")
-_SQL_BAIRROS = f"""
-    SELECT
-        bairro_key,
+_RETRO = _sem_zero_a_esquerda("ANT_RETRO")
+#: Oportunidade: **todos os tipos de entrada**, por isso fora do SQL dos
+#: casos novos. Prazo da data de início do tratamento, com o diagnóstico de
+#: reserva, e mais longo na meningoencefálica e na osteoarticular.
+_SQL_OPORTUNO = f"""
+    WITH b AS (
+        SELECT bairro_key,
+               coalesce({_data('DT_INIC_TR')}, {_data('DT_DIAG')}) AS inicio,
+               {_data('DT_ENCERRA')} AS fim,
+               CASE WHEN trim(EXTRAPU1_N) IN {_EXTRAPU_LONGO}
+                      OR trim(EXTRAPU2_N) IN {_EXTRAPU_LONGO}
+                    THEN {PRAZO_OPORTUNO_LONGO} ELSE {PRAZO_OPORTUNO} END AS prazo
+        FROM read_parquet(?, hive_partitioning=true)
+        WHERE {{clausula}}
+    )
+    SELECT bairro_key,
+           count(*) AS notificados,
+           count(*) FILTER (
+               WHERE fim IS NOT NULL AND inicio IS NOT NULL
+                 AND date_diff('day', inicio, fim) <= prazo
+           ) AS encerrados_oportuno
+    FROM b GROUP BY bairro_key
+"""
+#: As contagens dos KPIs, iguais para o bairro e para qualquer filtro.
+_CONTAGENS_SQL = f"""
         count(*) AS casos,
         count(*) FILTER (WHERE trim(HIV) IN ('1', '2', '3')) AS hiv_testados,
         count(*) FILTER (WHERE trim(HIV) = '1') AS hiv_positivos,
@@ -185,21 +232,99 @@ _SQL_BAIRROS = f"""
         count(*) FILTER (WHERE {_ENCE} = '4') AS obitos_outras,
         count(*) FILTER (WHERE {_ENCE} = '5') AS transferencias,
         count(*) FILTER (WHERE {_ENCE} = '5' OR {_ENCE} NOT IN
-            ('1', '2', '3', '4', '6', '7', '8', '9', '10') OR SITUA_ENCE IS NULL) AS nao_avaliados
+            ('1', '2', '3', '4', '6', '7', '8', '9', '10') OR SITUA_ENCE IS NULL) AS nao_avaliados,
+        count(*) FILTER (WHERE trim(HIV) = '1' AND {_RETRO} = '1') AS tarv,
+        coalesce(sum(try_cast(NU_CONTATO AS INTEGER)) FILTER (
+            WHERE trim(FORMA) IN ('1', '3')), 0) AS contatos_identificados,
+        coalesce(sum(try_cast(NU_COMU_EX AS INTEGER)) FILTER (
+            WHERE trim(FORMA) IN ('1', '3')), 0) AS contatos_examinados
+"""
+
+_SQL_BAIRROS = f"""
+    SELECT bairro_key, {_CONTAGENS_SQL}
     FROM read_parquet(?, hive_partitioning=true)
-    WHERE ano = ? AND {CASO_NOVO}
+    WHERE ({{clausula}}) AND {CASO_NOVO}
     GROUP BY bairro_key
 """
 
+#: Oportunidade com um filtro qualquer: a cláusula entra inteira, e o
+#: `CASO_NOVO` **não** — este indicador conta todos os tipos de entrada.
+_SQL_OPORTUNO_FILTRADO = f"""
+    WITH b AS (
+        SELECT coalesce({_data('DT_INIC_TR')}, {_data('DT_DIAG')}) AS inicio,
+               {_data('DT_ENCERRA')} AS fim,
+               CASE WHEN trim(EXTRAPU1_N) IN {_EXTRAPU_LONGO}
+                      OR trim(EXTRAPU2_N) IN {_EXTRAPU_LONGO}
+                    THEN {PRAZO_OPORTUNO_LONGO} ELSE {PRAZO_OPORTUNO} END AS prazo
+        FROM read_parquet(?, hive_partitioning=true)
+        WHERE {{clausula}}
+    )
+    SELECT count(*) AS notificados,
+           count(*) FILTER (
+               WHERE fim IS NOT NULL AND inicio IS NOT NULL
+                 AND date_diff('day', inicio, fim) <= prazo
+           ) AS encerrados_oportuno
+    FROM b
+"""
 
-def contagens_por_bairro(ano: int) -> pd.DataFrame:
-    """Uma linha por bairro com casos novos, contagens das proporções e ``bairro_key``."""
-    return conectar().execute(_SQL_BAIRROS, [_fonte(), ano]).fetchdf()
+
+def contagens_filtradas(clausula: str, params: list) -> dict:
+    """As contagens dos KPIs sob um filtro arbitrário, em Recife inteiro.
+
+    Duas consultas porque os denominadores são diferentes: tudo é sobre casos
+    novos, menos o encerramento oportuno, que é sobre todos os notificados.
+    """
+    con = conectar()
+    novos = con.execute(
+        f"SELECT {_CONTAGENS_SQL} FROM read_parquet(?, hive_partitioning=true)"
+        f" WHERE {CASO_NOVO} AND ({clausula})",
+        [_fonte(), *params],
+    ).fetchdf()
+    oportuno = con.execute(
+        _SQL_OPORTUNO_FILTRADO.format(clausula=clausula), [_fonte(), *params]
+    ).fetchdf()
+    linha = {**novos.iloc[0].to_dict(), **oportuno.iloc[0].to_dict()}
+    return {c: float(linha.get(c, 0) or 0) for c in _CONTAGENS}
 
 
-def do_bairro(esc: Escopo, pop: float | None):
+def do_filtro(clausula: str, params: list, pop: float | None = None):
+    """KPIs de Recife sob um filtro. Sem SIM: a mortalidade fica vazia."""
+    return _compor(contagens_filtradas(clausula, params), pop, None,
+                   minimo=MINIMO_PARA_PROPORCAO)
+
+
+def contagens_por_bairro(
+    ano: int, clausula: str = "", params: tuple = ()
+) -> pd.DataFrame:
+    # cópia: quem chama mexe na tabela e o cache não pode sentir
+    return _contagens_por_bairro(ano, clausula, tuple(params)).copy()
+
+
+@lru_cache(maxsize=256)
+def _contagens_por_bairro(
+    ano: int, clausula: str = "", params: tuple = ()
+) -> pd.DataFrame:
+    """Uma linha por bairro com casos novos, contagens das proporções e ``bairro_key``.
+
+    ``clausula`` é o ``WHERE`` do filtro da tela, de `filtros.onde` — ele já
+    traz o ano, na data que a base escolhe. Sem ela, filtra pelo ano de
+    notificação, que é o padrão do painel.
+    """
+    if not clausula:
+        clausula, params = "ano = ?", (ano,)
+    con = conectar()
+    novos = con.execute(
+        _SQL_BAIRROS.format(clausula=clausula), [_fonte(), *params]
+    ).fetchdf()
+    oportuno = con.execute(
+        _SQL_OPORTUNO.format(clausula=clausula), [_fonte(), *params]
+    ).fetchdf()
+    return novos.merge(oportuno, on="bairro_key", how="outer").fillna(0)
+
+
+def do_bairro(esc: Escopo, pop: float | None, clausula: str = "", params: tuple = ()):
     """KPIs de um bairro, do microdado. Sem SIM por bairro: mortalidade vazia."""
-    tabela = contagens_por_bairro(esc.ano)
+    tabela = contagens_por_bairro(esc.ano, clausula, params)
     linha = tabela[tabela["bairro_key"] == esc.bairro]
     contagens = {c: float(linha[c].iloc[0]) if len(linha) else 0.0 for c in _CONTAGENS}
     return _compor(contagens, pop, None, minimo=MINIMO_PARA_PROPORCAO)

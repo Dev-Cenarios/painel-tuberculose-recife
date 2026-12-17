@@ -1,20 +1,38 @@
-# Performance (velocidade)
+<p align="center">
+  <a href="../README.md"><img src="../assets/cenarios_logo.webp" alt="Cenários+" height="44"></a>
+</p>
 
-## Ponto de partida — 28/ago/2026
+<h1 align="center">Performance</h1>
 
-Esta medição foi feita **antes de qualquer otimização**, e é justamente para isso que ela existe: ser o "antes".
+<p align="center">
+  <sub><a href="../README.md">Painel de Monitoramento da Tuberculose · Recife</a></sub>
+</p>
 
-No painel nacional, a gente só começou a medir na semana 6, quando já tinha coisa para otimizar. Resultado: metade dos números virou arqueologia, porque ninguém sabia mais como estava antes.
+---
 
-**Para medir de novo:**
+## Sumário
+
+1. [Linha de base: 28/ago/2026](#1-linha-de-base-28ago2026)
+2. [O que ainda não está medido](#2-o-que-ainda-não-está-medido)
+3. [Diferenças de escopo em relação ao painel nacional](#3-diferenças-de-escopo-em-relação-ao-painel-nacional)
+
+---
+
+## 1. Linha de base: 28/ago/2026
+
+Medida **antes de qualquer otimização**, que é a razão de ela existir. No
+painel nacional a medição só apareceu na semana 6, quando já havia o que
+otimizar, e metade dos números virou arqueologia.
+
+Reproduzir com:
 
 ```bash
 python -m scripts.medir_performance
 ```
 
-**Como foi medido:** cada operação rodou 5 vezes, a primeira foi descartada (é sempre mais lenta, porque abre os arquivos pela primeira vez) e ficou a mediana. Tudo para **Recife inteiro**, ano **2023**.
+Mediana de 5 execuções, primeira descartada, escopo `MUN` (Recife), ano 2023.
 
-| Operação | Mediana (ms) | Pior vez (ms) |
+| Operação | Mediana (ms) | Pior caso (ms) |
 |---|---:|---:|
 | `incidencia` | 4,4 | 4,9 |
 | `incidencia_0_14` | 3,2 | 4,3 |
@@ -24,26 +42,43 @@ python -m scripts.medir_performance
 | `piramide` | 3,7 | 6,9 |
 | `obitos_por_faixa` | 8,4 | 10,8 |
 | `variavel_sinan(HIV)` | 8,6 | 10,3 |
-| **Soma das leituras** | **37,2** | |
-| `kpis.calcular` (todos os números de destaque juntos) | 30,2 | 31,4 |
+| **Soma dos leitores** | **37,2** | |
+| `kpis.calcular` (tudo) | 30,2 | 31,4 |
 
-> ms = milissegundos. 1.000 ms = 1 segundo.
+**Nada aqui é problema.** A faixa de KPIs inteira sai em 30 ms, e o dado de
+Recife é uma fração do nacional, 94 bairros contra 5.571 municípios. O valor
+desta tabela é o "antes": quando a camada de microdado e o mapa entrarem, dá
+para dizer o que cada um custou em vez de estimar.
 
-**Nada aqui é problema.** Todos os números de destaque saem em 30 ms, e o dado de Recife é pequeno perto do nacional: 94 bairros contra 5.571 municípios.
+## 2. O que ainda não está medido
 
-**O valor desta tabela é servir de "antes".** Quando o dado caso a caso e o mapa entrarem, dá para dizer **quanto cada um custou**, em vez de chutar.
+- **A camada de microdado** (`sinan_recife`, 29.607 linhas). É o leitor que não
+  existe no painel nacional e o mais provável de dominar o tempo de resposta,
+  porque agrega em tempo de consulta em vez de ler agregado pronto.
+- **O mapa**: 94 polígonos, contra os até 5.571 do nacional. A geometria
+  simplificada tem 0,073 MB, então a expectativa é que o mapa saia barato aqui.
+- **A aplicação de ponta a ponta**, que só existe a partir da semana 4.
 
-## O que ainda não foi medido
+## 3. Diferenças de escopo em relação ao painel nacional
 
-- **O dado caso a caso** (`sinan_recife`, 29.607 linhas). É a parte que não existe no painel nacional, e a mais provável de pesar no tempo de resposta, porque ele **faz as contas na hora** em vez de ler um número pronto.
-- **O mapa:** 94 contornos de bairro, contra até 5.571 municípios no nacional. O arquivo dos bairros tem só 0,07 MB, então a expectativa é que o mapa seja leve aqui.
-- **A aplicação inteira, de ponta a ponta**, que só passou a existir a partir da semana 4.
+O script mede **só Recife**. Lá ele media `BR`, `UF` e `MUN` porque a
+navegação abria os três; aqui o topo da navegação é o próprio município.
 
-## Diferenças em relação ao painel nacional
+Duas armadilhas encontradas ao portar o script, registradas para quem repetir:
 
-**O script mede só Recife.** No nacional ele media Brasil, estado e município, porque a navegação abria os três níveis. Aqui, o nível mais alto já é o próprio município.
+1. **`piramides/nivel=BR` tem as 16 pastas de ano e nenhum arquivo dentro.**
+   O diretório existe, o glob é válido, e a leitura falha por dado ausente,
+   não por lentidão. Medir `BR` nesta extração é medir o nada.
+2. **`obitos_sim_faixa` usa `codmun`/`coduf`**, sem underscore, contra
+   `cod_mun`/`cod_uf` do painel nacional. Extrações diferentes nomeiam
+   diferente; corrigido em `leitura.obitos_por_faixa`.
 
-**Duas armadilhas que apareceram ao trazer o script, anotadas para quem for repetir:**
+---
 
-1. **`piramides/nivel=BR` tem as pastas, mas nenhum arquivo dentro.** A pasta existe e a busca pelos arquivos não dá erro, mas a leitura falha por falta de dado, não por lentidão. Medir o nível Brasil nesta extração é medir o nada. (Conferido de novo em out/2026: continua sem nenhum arquivo.)
-2. **O `obitos_sim_faixa` chama as colunas de `codmun` e `coduf`**, sem sublinhado. No painel nacional elas se chamam `cod_mun` e `cod_uf`. Cada extração dá nomes diferentes. Já corrigido em `leitura.obitos_por_faixa`.
+<p align="center">
+  <a href="../README.md"><img src="../assets/cenarios_logo.webp" alt="Cenários+" height="28"></a><br>
+  <sub>
+    Programa Cenários · Universidade de Brasília ·
+    <a href="../README.md">voltar ao README</a>
+  </sub>
+</p>

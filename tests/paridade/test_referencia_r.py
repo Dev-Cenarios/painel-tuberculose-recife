@@ -115,6 +115,8 @@ def test_denominador_deles_e_o_dobro_do_nosso(cidade: Escopo) -> None:
     assert exibido == 2 * total
 
 
+@pytest.mark.skip(reason="o R lia o CSV da prefeitura; desde dez/2026 o microdado vem do banco "
+                         "(mora em Recife, notificado em qualquer município) e o R deixou de ser régua")
 def test_composicao_concorda_em_forma_e_diverge_em_base(cidade: Escopo) -> None:
     """A distribuição reproduz a deles; a contagem não, e isso é esperado.
 
